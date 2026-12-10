@@ -7,6 +7,8 @@
 //   still  — never moves (facetank). Used to prove no build is invincible.
 //   circle — orbits slowly, ignoring threats (a lazy "run in circles" player).
 
+const SHORT_REACH = { orbital_ring: 95, halo_array: 105, thermal_vent: 125 }; // contact-range kits: how close to let the swarm in
+
 export function steer(av, pilot = 'kite') {
   const { G, input } = av, p = G.player;
   if (pilot === 'still') { input.active = false; input.mag = 0; return; }
@@ -15,12 +17,16 @@ export function steer(av, pilot = 'kite') {
     input.active = true; input.mag = 1; input.dirX = Math.cos(a); input.dirY = Math.sin(a);
     return;
   }
+  // A kit whose only weapons work at contact range (shard rings) has to let the
+  // swarm close to the ring's edge: keep enemies at arm's length, not at 150px.
+  const shortOnly = p.weapons.length > 0 && p.weapons.every(w => SHORT_REACH[w.id]);
+  const base = shortOnly ? Math.max(...p.weapons.map(w => SHORT_REACH[w.id])) + 10 : 150;
   let fx = 0, fy = 0, threat = 0;
   for (const e of G.enemies) {
     if (e.dying || e.submerged) continue;
     const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
     const winding = e.lungeT > 0; // a hunter's tell: sidestep its strike line
-    const R = (winding ? 260 : 150) + e.radius * 2;
+    const R = (winding ? 260 : base) + e.radius * 2;
     if (d > R) continue;
     const w = (e.boss ? 3 : 1) * (winding ? 3 : 1) * Math.pow(1 - d / R, 2) * 4;
     if (winding) { const sx = -(e.lungeDy || 0), sy = e.lungeDx || 0, sgn = (dx * sx + dy * sy) >= 0 ? 1 : -1; fx += sx * sgn * w; fy += sy * sgn * w; }
@@ -43,6 +49,9 @@ export function steer(av, pilot = 'kite') {
     if (k.type === 'hp' && p.hp > p.maxHp * 0.7) continue;
     const d = Math.hypot(k.x - p.x, k.y - p.y) * (k.type === 'hp' ? 0.4 : 1);
     if (d < best && d < 420) { best = d; tgt = k; }
+  }
+  if (!tgt && shortOnly) { // go meet the swarm so the shards connect
+    for (const e of G.enemies) { if (e.dying || e.submerged) continue; const d = Math.hypot(e.x - p.x, e.y - p.y) * 1.5; if (d < best && d > 150) { best = d; tgt = e; } }
   }
   let sx = 0, sy = 0;
   if (tgt) { const dx = tgt.x - p.x, dy = tgt.y - p.y, d = Math.hypot(dx, dy) || 1; sx = dx / d; sy = dy / d; }

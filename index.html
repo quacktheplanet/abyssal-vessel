@@ -844,10 +844,9 @@ const WEAPONS = {
     ],
     levelDesc: lvl => [
       `Single implosion. ${lvl.dmg} damage.`,
-      `Stronger crush. ${lvl.dmg} damage.`,
-      `Second implosion follows.`,
-      `Wider radius. ${lvl.dmg} damage.`,
-      `Triple collapse field.`,
+      `A second implosion follows. ${lvl.dmg} damage.`,
+      `Stronger, wider crush. ${lvl.dmg} damage.`,
+      `Triple collapse field. ${lvl.dmg} damage.`,
     ],
     fire(w, p) {
       const s = this.levels[w.lvl - 1];
@@ -901,7 +900,6 @@ const WEAPONS = {
       `Jumps to ${lvl.chains} targets.`,
       `Faster discharge, ${lvl.chains} chains.`,
       `${lvl.chains} chains, more range.`,
-      `${lvl.chains} chains, maximum charge.`,
     ],
     fire(w, p) {
       const s = this.levels[w.lvl - 1];
@@ -951,7 +949,6 @@ const WEAPONS = {
       `${lvl.count} parasites.`,
       `${lvl.count} parasites, faster.`,
       `${lvl.count} parasites.`,
-      `${lvl.count} parasites, ravenous.`,
     ],
     fire(w, p) {
       const s = this.levels[w.lvl - 1];
@@ -986,16 +983,15 @@ const WEAPONS = {
     baseCD: 4.0,
     maxLevel: 4,
     levels: [
-      { dmg: 7, count: 1, dur: 10, range: 150, fireCD: 0.55 },
-      { dmg: 9, count: 2, dur: 11, range: 160, fireCD: 0.5 },
+      { dmg: 9, count: 1, dur: 10, range: 160, fireCD: 0.55 },
+      { dmg: 10, count: 2, dur: 11, range: 165, fireCD: 0.5 },
       { dmg: 12, count: 2, dur: 12, range: 175, fireCD: 0.45 },
       { dmg: 16, count: 3, dur: 14, range: 190, fireCD: 0.4 },
     ],
     levelDesc: lvl => [
       `Plant a spire. Lashes for ${lvl.dur}s.`,
-      `Stronger spires.`,
       `Place ${lvl.count} spires.`,
-      `Longer-lived, ${lvl.count} spires.`,
+      `Stronger, longer-lived spires.`,
       `${lvl.count} ravenous spires.`,
     ],
     fire(w, p) {
@@ -1079,7 +1075,6 @@ const WEAPONS = {
       `${lvl.count} torpedoes, fan spread.`,
       `${lvl.count} torpedoes, pierces ${lvl.pierce}.`,
       `Saturation barrage, ${lvl.count} torpedoes.`,
-      `Saturation barrage, ${lvl.count} torpedoes.`,
     ],
     fire(w, p) {
       const s = this.levels[w.lvl - 1];
@@ -1127,7 +1122,6 @@ const WEAPONS = {
       `Hotter, longer.`,
       `${lvl.ticks} ticks.`,
       `Wider eruption.`,
-      `Geyser-class output.`,
     ],
     fire(w, p) {
       const s = this.levels[w.lvl - 1];
@@ -1208,9 +1202,8 @@ const WEAPONS = {
     ],
     levelDesc: () => [
       `1 sentry drone.`,
-      `Faster fire.`,
-      `2 drones.`,
-      `Quicker, longer range.`,
+      `2 drones, faster fire.`,
+      `Quicker fire, longer range.`,
       `3 rapid drones.`,
     ],
     fire(w, p) {
@@ -1249,9 +1242,8 @@ const WEAPONS = {
     ],
     levelDesc: lvl => [
       `Drop a mine. ${lvl.dmg} blast damage.`,
-      `Bigger blast.`,
-      `Drop 2 mines.`,
-      `Wider, stronger.`,
+      `Drop 2 mines. ${lvl.dmg} blast damage.`,
+      `Wider, stronger blasts.`,
       `3 heavy mines.`,
     ],
     fire(w, p) {
@@ -1280,8 +1272,8 @@ const WEAPONS = {
     baseCD: 1.5,
     maxLevel: 4,
     levels: [
-      { dmg: 19, range: 520, width: 22, beams: 1 },
-      { dmg: 24, range: 560, width: 24, beams: 1 },
+      { dmg: 23, range: 520, width: 24, beams: 1 },
+      { dmg: 27, range: 560, width: 26, beams: 1 },
       { dmg: 30, range: 600, width: 26, beams: 2 },
       { dmg: 38, range: 660, width: 30, beams: 2 },
     ],
@@ -2600,6 +2592,10 @@ function validateContent() {
     if (!isFn(w.fire)) issues.push(`weapon "${id}" missing fire()`);
     if (!Array.isArray(w.levels) || w.levels.length < 1) issues.push(`weapon "${id}" missing levels[]`);
     if (!isNum(w.maxLevel)) issues.push(`weapon "${id}" missing numeric maxLevel`);
+    // upgrade text is read as levelDesc(levels[n])[n] for the card that takes you to level n+1
+    if (Array.isArray(w.levels) && isFn(w.levelDesc) && w.levelDesc(w.levels[0]).length !== w.levels.length)
+      issues.push(`weapon "${id}" levelDesc has ${w.levelDesc(w.levels[0]).length} lines for ${w.levels.length} levels`);
+    if (Array.isArray(w.levels) && w.levels.length !== w.maxLevel) issues.push(`weapon "${id}" has ${w.levels.length} levels but maxLevel ${w.maxLevel}`);
   }
   const recipeTargets = new Set();
   const seenPairs = new Set();
