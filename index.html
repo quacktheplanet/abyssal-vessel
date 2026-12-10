@@ -411,7 +411,7 @@
   /* Pause */
   #pause-btn {
     position: absolute;
-    top: max(12px, env(safe-area-inset-top));
+    top: calc(max(12px, env(safe-area-inset-top)) + 50px); /* tucked under the TIME readout, not on top of it */
     left: 50%; transform: translateX(-50%);
     z-index: 7;
     width: 30px; height: 30px;
