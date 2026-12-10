@@ -2686,7 +2686,7 @@ const TUNE = Object.assign({
   fieldFill: 0.35, fieldFillMax: 6,  // how fast the director refills a thin field (spawns/s)
   ahead: 0.45,                       // share of spawns placed ahead of a moving vessel
   hpZone: 0.45, dmgZone: 0.13,       // per-zone enemy HP / damage step
-  spdZone: 0.05, spdTime: 0.0003, spdCap: 0.3, // enemy speed growth
+  spdZone: 0, spdTime: 0.0002, spdCap: 0.15, // enemy speed growth (gentle: speed is the sharpest knob)
   iframes: 0.7,                      // player invulnerability after a hit (s)
   ringBase: 14, ringSlope: 1.6,      // encirclement ring size: base + per minute
   hpRampMul: 1, dmgRampMul: 1,       // multipliers on each stage's per-second HP / damage ramps
