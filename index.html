@@ -4525,6 +4525,7 @@ function updateAmbient(dt) {
     G.ambFish = G.ambFish.filter(f => !f.s.dead);
   }
   if (G.schools.length < want && G.ambFish.length < AMB_FISH_CAP - 4) spawnSchool(G.t < 1);
+  if (!G.skipIntro && !G._zoneShown && G.t >= INTRO_END - 0.8) { G._zoneShown = true; G.zoneFlashT = 1.5; }
   // the moment the vessel slips under: a ring of churned bubbles
   if (!G._dove && !G.skipIntro && G.t >= INTRO_FLOAT && G.t < INTRO_END) {
     G._dove = true;
@@ -5955,8 +5956,9 @@ function startGame() {
   // Carry the active stage's stored best into the in-run display value.
   G.best = SAVE.best[activeStage().id] || 0;
   G.player = makePlayer();
-  G.schools = []; G.ambFish = []; G._dove = false;
+  G.schools = []; G.ambFish = []; G._dove = false; G._zoneShown = false;
   G.skipIntro = OPTIONS.surfaceIntro === false;
+  if (!G.skipIntro) G.zoneFlashT = 0; // zone title waits until the vessel is under (updateAmbient)
   applyOptionsToRun();
   try { bakeAllStacks(); } catch (e) { /* stacks fall back to vector per type */ }
   hideAllScreens();
