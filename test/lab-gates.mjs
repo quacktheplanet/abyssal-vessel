@@ -17,6 +17,8 @@
 import { runAll } from './lab/pool.mjs';
 
 const TUNE = process.env.AV_TUNE ? JSON.parse(process.env.AV_TUNE) : null;
+// AV_SEED_OFFSET shifts every seed, to check the tuning isn't fitted to one seed set.
+const SO = +(process.env.AV_SEED_OFFSET || 0);
 const BASES = ['sonar_pulse', 'pressure_wave', 'bioelectric_arc', 'parasite_swarm', 'coral_spire', 'voidwater_orb', 'torpedo_array',
   'thermal_vent', 'orbital_ring', 'drone_gun', 'prox_mine', 'photophore_lance', 'ink_plume'];
 const EVOS = [
@@ -54,7 +56,7 @@ for (const [k, lo] of Object.entries(TANKS)) for (let s = 1; s <= 2; s++) {
 for (const w of BASES) for (let s = 1; s <= 2; s++) S.push({ kind: 'single', w, mode: 'forced', startT: 300, seed: s, dur: 60, loadout: { weapons: [[w, 4]] } });
 for (const [evo] of EVOS) for (let s = 1; s <= 2; s++)
   S.push({ kind: 'evo', evo, mode: 'forced', startT: 720, seed: s, dur: 75, loadout: { weapons: [[evo, 1], ['drone_gun', 4]], passives: TYPICAL } });
-for (const x of S) { x.id = `${x.kind}#${x.seed}`; if (TUNE) x.tune = TUNE; }
+for (const x of S) { x.seed += SO; x.id = `${x.kind}#${x.seed}`; if (TUNE) x.tune = TUNE; }
 
 const t0 = Date.now();
 console.log(`balance gates — ${S.length} scenarios${TUNE ? ' with ' + JSON.stringify(TUNE) : ''}`);
