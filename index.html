@@ -1025,10 +1025,10 @@ const WEAPONS = {
     baseCD: 4.5,
     maxLevel: 4,
     levels: [
-      { dmg: 8, dur: 5, pullR: 150, dmgR: 60, count: 1, drift: 70 },
-      { dmg: 11, dur: 5.5, pullR: 170, dmgR: 70, count: 1, drift: 70 },
-      { dmg: 14, dur: 6, pullR: 190, dmgR: 80, count: 2, drift: 65 },
-      { dmg: 18, dur: 6.5, pullR: 215, dmgR: 92, count: 2, drift: 65 },
+      { dmg: 8, dur: 5, pullR: 150, dmgR: 60, count: 1, drift: 95 },
+      { dmg: 11, dur: 5.5, pullR: 170, dmgR: 70, count: 1, drift: 95 },
+      { dmg: 14, dur: 6, pullR: 190, dmgR: 80, count: 2, drift: 90 },
+      { dmg: 18, dur: 6.5, pullR: 215, dmgR: 92, count: 2, drift: 90 },
     ],
     levelDesc: lvl => [
       `A cyclone drifts out for ${lvl.dur}s.`,
@@ -1154,16 +1154,15 @@ const WEAPONS = {
     baseCD: 0.5, // short — used to reconcile orbiter count/state
     maxLevel: 4,
     levels: [
-      { dmg: 10, count: 3, radius: 75, speed: 2.4 },
-      { dmg: 13, count: 4, radius: 82, speed: 2.6 },
-      { dmg: 17, count: 5, radius: 90, speed: 2.85 },
-      { dmg: 22, count: 6, radius: 100, speed: 3.1 },
+      { dmg: 12, count: 3, radius: 75, speed: 2.4 },
+      { dmg: 16, count: 4, radius: 82, speed: 2.6 },
+      { dmg: 20, count: 5, radius: 90, speed: 2.85 },
+      { dmg: 24, count: 6, radius: 100, speed: 3.1 },
     ],
     levelDesc: () => [
-      `2 orbiting shards.`,
-      `3 shards.`,
-      `4 shards, wider orbit.`,
-      `5 shards.`,
+      `3 orbiting shards.`,
+      `4 shards.`,
+      `5 shards, wider orbit.`,
       `6 shards, fast orbit.`,
     ],
     fire(w, p) {
@@ -1350,10 +1349,10 @@ const WEAPONS = {
     icon: '⊛',
     evolution: true,
     desc: 'A shockwave folds inward, then implosions bloom one after another.',
-    baseCD: 3.2,
+    baseCD: 2.7,
     maxLevel: 1,
     levels: [
-      { dmg: 69, radius: 200, knock: 150, implosionDmg: 63, implosionR: 70, implosions: 4, stagger: 0.18 },
+      { dmg: 78, radius: 200, knock: 150, implosionDmg: 66, implosionR: 75, implosions: 5, stagger: 0.16 },
     ],
     levelDesc: () => ['Shockwave into a cascade of implosions.'],
     fire(w, p) {
@@ -1538,8 +1537,8 @@ const WEAPONS = {
     desc: 'A dense, fast double-ring of shards becomes an impenetrable wall.',
     baseCD: 0.5,
     maxLevel: 1,
-    levels: [{ dmg: 30, count: 8, radius: 95, speed: 4.0 }],
-    levelDesc: () => ['Twelve shards, twin rings, lethal contact.'],
+    levels: [{ dmg: 34, count: 10, radius: 100, speed: 4.0 }],
+    levelDesc: () => ['Ten shards, twin rings, lethal contact.'],
     fire(w, p) {
       const s = this.levels[0];
       const dmg = s.dmg * p.stats.damage * schoolMult(p, 'orbital');
@@ -1564,7 +1563,7 @@ const WEAPONS = {
     baseCD: 0.5,
     maxLevel: 1,
     levels: [{ dmg: 30, count: 4, range: 400, fireRate: 0.4, projSpeed: 520 }],
-    levelDesc: () => ['Six sentries, relentless fire.'],
+    levelDesc: () => ['Four sentries, relentless fire.'],
     fire(w, p) {
       const s = this.levels[0];
       const dmg = s.dmg * p.stats.damage * schoolMult(p, 'drone');
@@ -1639,7 +1638,7 @@ const WEAPONS = {
     desc: 'A vast, crushing dark that drags everything in and dissolves it.',
     baseCD: 4.0,
     maxLevel: 1,
-    levels: [{ dmg: 15, radius: 200, dur: 6.0, tickRate: 0.30, slow: 0.35 }],
+    levels: [{ dmg: 15, radius: 200, dur: 6.0, tickRate: 0.30, slow: 0.5 }],
     levelDesc: () => ['An enveloping cloud that slows, pulls, and corrodes.'],
     fire(w, p) {
       const s = this.levels[0];
