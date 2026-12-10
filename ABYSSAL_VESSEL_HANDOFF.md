@@ -2,9 +2,11 @@
 
 A handoff for picking up development of **Abyssal Vessel** in a fresh session (Claude Code, GitHub, or otherwise). Read this top to bottom once; it covers what the game is, how it's built, every system, the dev/test workflow, the current state, known issues, and the roadmap.
 
-**Current version:** v4.0
+**Current version:** v5.0
 **Format:** a single self-contained HTML file (`index.html`) — HTML + CSS + one inline `<script>`. No build step, no dependencies, no external assets. Open it in a browser and it runs. A committed headless test harness lives in `test/` (Node, no browser needed).
 
+> **v5.0 (Dec 2026):** merged the two lines that had diverged from v3.2 (`main` v3.3–v3.16 lighting/spawn work + the v4.0–v4.3 stage/test/sprite branch), replaced the default renderer with **layered sprite stacks**, and made the big creatures **rise from the depths**. See §4c. Assets are optional (`assets/`), so serve over HTTP or Pages, not `file://`, to see real art.
+>
 > **v4.0 added:** a multi-stage structure (Roadmap #1), guarded `localStorage` persistence with per-stage bests (Roadmap #2), an options/customization menu, a load-time content validator, and the committed test harness. See §4a, §5, and the "ADDING CONTENT" banner at the top of the script.
 
 ---
@@ -216,6 +218,47 @@ The game renders **procedurally (vector + glow)** by default. v4.3 adds an **opt
 **Asset delivery decision (owner):** **assets folder** (PNGs under `assets/`) rather than base64-inlined — easier to iterate art, works on GitHub Pages. Trade-off: needs a server/Pages (won't load from a bare downloaded `file://`).
 
 ---
+
+## 4c. v5.0: merge, layered sprite stacks, rising from the depths
+
+### What came from `main` (v3.3–v3.16) in the merge
+- **Light-map darkness:** an offscreen `lightCanvas` is filled with depth-tinted darkness (`DEPTH_DARK`/`DEPTH_TINT` keyframes by game time) and light sources punch holes in it via `addLight()`. The light sources are vessel glow, XP gems, weapon effects, chests, mines, drones, explosions and (v5.0) rising creatures and Lanternjaw lures. The background colour follows `DEPTH_BG_C`/`DEPTH_BG_E`, with caustics near the surface. The Beam Intensity option scales the vessel lights.
+- **Two-axis spawning:** zone/depth picks *which* enemies; the player's **highest weapon level** picks *how many* (`powerScale`), times the stage's `spawnMult`. v5.0 adds a **time floor**: the effective level is at least `1 + t/150` (lvl 4 pressure by 7.5 min), because a dodge-only pilot could otherwise clear stage I at level 1.
+- **Leash cull:** enemies more than `max(900, 0.78·diag)` from the player are silently removed.
+- **Torpedo:** a single shot at L1 that detonates (0.55× splash, 65px) at the end of its pierce. v5.0 rescaled its per-level damage back into the v4.2 band (the balance model now counts the splash).
+
+### Layered sprite stacks (the default renderer)
+- `STACKS[id]` (keyed by enemy type, plus `vessel`): `{ r, slices, height, frames, fps, rotate, glow, deep, shade, paint, src? }`. `bakeStack()` paints each slice once into an offscreen atlas. Rows are the animation frames, then a white **flash** row, then a **deep/murk** row (only for `deep:true` creatures). A glow halo is baked behind slice 0, replacing runtime `shadowBlur`.
+- Projection (`drawStackAt`): slice height `h` scales by `STACK_CAM_D/(STACK_CAM_D-h)` around the screen centre, plus a slight `STACK_TILT` upward shift. A negative `h` (depth `z`) shrinks the creature toward the centre. Gameplay positions are untouched; only drawing is projected. It writes `rawCtx.setTransform` directly. `stackEnd()` restores the camera transform.
+- **Real art:** set `src` to a PNG slice strip (columns = slices bottom→top, rows = frames). `loadStackArt()` swaps it in when it loads. `node test/export-stack-templates.mjs` writes paint-over templates. The full spec is in `assets/README.md`.
+- **Detail tiers** (`OPTIONS.stackQuality`): `high` draws every slice; `med` keeps full stacks for tall creatures (`height >= STACK_TALL`) and baked poses for the rest; `low` uses baked poses for everything (`getPoses`: whole stack pre-composited at 16–32 headings, one `drawImage` per creature). `auto` (default, `updateAutoQuality`) steps tiers from the smoothed frame time, with a 30s lockout against flapping. Risers always draw full stacks.
+- `OPTIONS.renderer = 'classic'` restores the original vector `draw()` functions and the v4.3 flat-sprite layer.
+- Draw order: submerged creatures draw before pickups/effects. Surfaced ones are painter-sorted by stack top. Corpses of stacked types **sink and fade** for `SINK_TIME` (via `spriteDeathDur`).
+
+### Rising from the depths
+- `ENEMIES[type].rise` is the probability that a spawn ascends instead of arriving from the edge: Lanternjaw 0.75, Reaching Arm 0.6, Leviathan 1. Bosses always rise.
+- `beginRise(e)` puts it `RISE_DEPTH` below the plane at a random on-screen spot (`riseSpot`). `updateRising` eases it up over `RISE_TIME` (×1.35 for bosses) with an ease-in "lunge", while it drifts toward the vessel at 45% speed.
+- **While `e.submerged`:** it is not in the grid (untargetable), `damageEnemy` ignores it, and it has no contact damage, AI or ignite/HP bar. It is telegraphed by the murk silhouette, bubbles, a surface ring (red for bosses) and a light-map glimpse. On surfacing: a particle splash plus a small shake.
+- Any new code that loops `G.enemies` directly for damage or targeting must skip `e.dying || e.submerged`.
+
+### Performance: measured, not guessed (`node test/bench.mjs`)
+Real headless Chromium, 390×844 @2×, every enemy on-screen (worst case), `render()` ms per frame including rasterisation. Headless rasterises on the CPU, so compare **ratios**. `AV_GPU=1` uses Chromium's GPU raster path; the ordering was the same.
+
+| enemies on screen | classic vector | layered high | layered med | layered low |
+|---|---|---|---|---|
+| 60 | 34 | 53 | 30 | 19 |
+| 150 | 63 | 93 | 55 | 28 |
+| 300 | 68 | 211 | 109 | 32 |
+
+What this means:
+- Stacking costs roughly one image draw per slice. At High, a full swarm is about 2–3× the old vector cost.
+- The baked-pose Low tier is about **2× cheaper than the old vector renderer**, because it has no `shadowBlur`, gradients or paths per creature.
+- Auto quality lets small fights look their best and big swarms stay smooth.
+- Per-slice cropping cut High by ~45%. Caching bound methods in the `ctx` safety proxy removed a per-call allocation.
+- Remaining big fixed cost: about 13–19 ms of background, caustics and light map even with zero enemies, on CPU raster. That's the next optimisation target if low-end phones struggle.
+
+### Balance bot (`node test/sim.mjs [runs] [stageIdx] [weapon,...]`)
+It plays real seeded runs headlessly: kites threats, collects XP, plans evolution pairs, and takes the first artifact. It reports median survival, clear rate, level, kills and first-evolution time per starting weapon. On v5.0 stage I with 3 runs each, the overall clear rate is about 46%. Bioelectric, coral, thermal, orbital and drone starts trail; the sample is small, so confirm with more runs or real play. Evolutions usually land at 6–9 min or not at all by 10 min.
 
 ## 5. Dev & test workflow
 

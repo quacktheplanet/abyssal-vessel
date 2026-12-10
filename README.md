@@ -2,11 +2,12 @@
 
 A deep-sea survivor-like (Vampire Survivors / Magic Survival genre) built for mobile/touch. Pilot a modular abyssal vessel through five depth zones, auto-fire weapons, collect XP, level up, fuse weapons into evolutions. Descend through escalating **stages**, each harder than the last.
 
-**Current version:** v4.0  
+**Current version:** v5.0  
 **Format:** Single self-contained HTML file — no build step, no dependencies. Open `index.html` in a browser and it runs.
 
 ## Features
 
+- **Layered 3D creatures** — sprite-stack renderer with true top-down perspective; big fish and bosses rise up out of the abyss. Classic vector look still available in Options. Art spec: [`assets/README.md`](assets/README.md).
 - **Stages** — pick a descent from the title screen; survive a stage's clear time to unlock the next. The final stage is endless.
 - **Options menu** — screen shake, damage numbers, reduced motion, beam intensity, and starting weapon.
 - **Persistence** — unlocked stages, per-stage bests and options persist via `localStorage` (e.g. on GitHub Pages); falls back to in-memory where storage isn't available.
@@ -14,7 +15,7 @@ A deep-sea survivor-like (Vampire Survivors / Magic Survival genre) built for mo
 
 ## Play
 
-Open `index.html` locally, or via GitHub Pages once enabled.
+Serve the folder over HTTP (e.g. `python3 -m http.server`) or GitHub Pages and open `index.html`. A bare `file://` open runs, but real art PNGs and benchmarks need HTTP.
 
 ## Dev docs
 

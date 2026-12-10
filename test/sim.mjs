@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { createEnv, extractScript } from './mock-env.mjs';
 
 const RUNS = Number(process.argv[2] || 4);
+const ONLY = process.argv[4] ? process.argv[4].split(",") : null;
 const STAGE = Number(process.argv[3] || 0);
 const script = extractScript(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'index.html'));
 
@@ -24,8 +25,9 @@ function steer(av) {
   for (const e of G.enemies) {
     if (e.dying || e.submerged) continue;
     const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
-    if (d > 230) continue;
-    const w = (e.boss ? 3 : 1) * Math.pow(230 / d, 2);
+    const R = 150 + e.radius * 2;
+    if (d > R) continue;
+    const w = (e.boss ? 3 : 1) * Math.pow(1 - d / R, 2) * 4;
     fx += dx / d * w; fy += dy / d * w; threat += w;
   }
   for (const e of G.enemies) { // step off a rising creature's surface ring
@@ -47,9 +49,9 @@ function steer(av) {
   }
   let sx = 0, sy = 0;
   if (tgt) { const dx = tgt.x - p.x, dy = tgt.y - p.y, d = Math.hypot(dx, dy) || 1; sx = dx / d; sy = dy / d; }
-  const calm = 1 / (1 + threat * 0.6);
-  let mx = fx * (threat ? 1 / threat : 0) + sx * calm * 1.2;
-  let my = fy * (threat ? 1 / threat : 0) + sy * calm * 1.2;
+  const calm = 1 / (1 + threat * 1.5);
+  let mx = fx * (threat ? Math.min(1, threat) / threat : 0) + sx * calm * 1.2;
+  let my = fy * (threat ? Math.min(1, threat) / threat : 0) + sy * calm * 1.2;
   if (!threat && !tgt) { mx = Math.cos(G.t * 0.3); my = Math.sin(G.t * 0.3); } // patrol
   const m = Math.hypot(mx, my);
   input.active = m > 0.05; input.mag = 1;
@@ -64,7 +66,12 @@ function pickUpgrade(env, av) {
     const ch = c._choice;
     if (ch.kind === 'evolution') return 1000;
     if (ch.kind === 'weapon-up') { const w = p.weapons.find(w => w.id === ch.wid); return 100 + (w ? w.lvl * 10 : 0); }
-    if (ch.kind === 'weapon-new') return p.weapons.length < 4 ? 90 : 5;
+    if (ch.kind === 'weapon-new') {
+      // plan for an evolution: a new weapon that pairs with one we own
+      const pairs = av.EVOLUTIONS.some(r => r.from.includes(ch.wid) && r.from.some(id => id !== ch.wid && p.weapons.some(w => w.id === id)));
+      if (pairs) return 140;
+      return p.weapons.length < 4 ? 90 : 5;
+    }
     return 50;
   };
   cards.sort((a, b) => score(b) - score(a))[0]._fire('click');
@@ -86,13 +93,13 @@ function run(startWeapon, n) {
     if (evoAt === null && G.player && G.player.weapons.some(w => av.WEAPONS[w.id].evolution)) evoAt = G.t;
     if (G.state === 'over' || G.state === 'cleared') break;
   }
-  return { t: G.t, cleared: G.state === 'cleared', lvls, kills: G.enemiesKilled, evoAt, clearTime: st.clearTime };
+  return { hp: G.player ? Math.round(G.player.hp) : 0, t: G.t, cleared: G.state === 'cleared', lvls, kills: G.enemiesKilled, evoAt, clearTime: st.clearTime };
 }
 
 const bases = Object.keys(createEnv(script).av.WEAPONS).filter(id => !createEnv(script).av.WEAPONS[id].evolution);
 console.log(`balance bot — stage ${STAGE + 1}, ${RUNS} runs per starting weapon`);
 const all = [];
-for (const w of bases) {
+for (const w of (ONLY || bases)) {
   const rs = []; for (let i = 0; i < RUNS; i++) rs.push(run(w, i));
   all.push(...rs);
   const med = rs.map(r => r.t).sort((a, b) => a - b)[rs.length >> 1];

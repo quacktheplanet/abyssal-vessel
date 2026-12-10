@@ -60,3 +60,14 @@ It resolves Playwright from a global install if it isn't a local dependency,
 and needs the Chromium browser (`npx playwright install chromium`). Optional —
 not part of `check.sh`. Handy for eyeballing UI changes without a device.
 
+
+## v5.0 tools (need Playwright + Chromium; the smoke gate does not)
+
+| command | what it does |
+|---|---|
+| `node test/bench.mjs [label]` | Renderer cost in real Chromium: classic vs layered high/med/low at 0/60/150/300 on-screen enemies. `AV_GPU=1` uses the GPU raster path. `AV_ONLY="layered:med"` limits configs. |
+| `node test/showcase.mjs [gameTime] [tier]` | Screenshots every creature stack (`test/shots/stack-lineup-<tier>.png`) and a rising sequence (`stack-rising.png`). |
+| `node test/export-stack-templates.mjs [scale]` | Writes paint-over art templates to `assets/stacks/templates/`. |
+| `node test/sim.mjs [runs] [stage] [w1,w2]` | Balance bot: seeded real runs per starting weapon; survival, clear rate, level, kills, first evolution. Node only. |
+
+The smoke test also asserts the rise mechanic: a boss spawns submerged, can't be targeted, damaged or deal damage while below the plane, and then surfaces.
