@@ -19,10 +19,13 @@ export function steer(av, pilot = 'kite') {
   for (const e of G.enemies) {
     if (e.dying || e.submerged) continue;
     const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
-    const R = 150 + e.radius * 2;
+    const winding = e.lungeT > 0; // a hunter's tell: sidestep its strike line
+    const R = (winding ? 260 : 150) + e.radius * 2;
     if (d > R) continue;
-    const w = (e.boss ? 3 : 1) * Math.pow(1 - d / R, 2) * 4;
-    fx += dx / d * w; fy += dy / d * w; threat += w;
+    const w = (e.boss ? 3 : 1) * (winding ? 3 : 1) * Math.pow(1 - d / R, 2) * 4;
+    if (winding) { const sx = -(e.lungeDy || 0), sy = e.lungeDx || 0, sgn = (dx * sx + dy * sy) >= 0 ? 1 : -1; fx += sx * sgn * w; fy += sy * sgn * w; }
+    else { fx += dx / d * w; fy += dy / d * w; }
+    threat += w;
   }
   for (const e of G.enemies) { // step off a rising creature's surface ring
     if (!e.submerged) continue;
