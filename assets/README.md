@@ -1,4 +1,86 @@
-# Sprite assets — art spec
+# Creature art — layered sprite stacks (v5.0)
+
+The game's default renderer ("Layered" in Options) draws every creature and the
+player's vessel as a **sprite stack**: a pile of horizontal slices, bottom to
+top, like a CT scan. At runtime the slices are drawn with a real top-down
+perspective (screen centre is the vanishing point), which gives the 3D look
+and lets creatures rise up out of the depths. It is **not** voxel art: each
+slice is a smooth, painted image.
+
+Every creature currently uses a **placeholder painted in code**
+(`STACKS[id].paint` in `index.html`). Real art replaces it one creature at a
+time; anything without art keeps its placeholder.
+
+## File format
+
+- One PNG per creature: `assets/stacks/<id>.png`, transparent background.
+- **Columns = slices**, left to right = **bottom to top**. Every slice is a
+  square cell of the same size.
+- **Rows = animation frames** (optional; one row = static). Frames loop at
+  `STACKS[id].fps`.
+- The creature faces **right (+x)** in every slice; the game rotates it.
+- Paint at **4 px per world px** (the templates already are), soft edges,
+  no pixel grid. The game downsamples once at load time.
+- Don't paint the hit-flash, deep-water murk or glow halo. The game generates
+  those from your slices. Paint lighting as you like; the game adds no extra
+  shading to real art unless `artShade` is set (0..1).
+
+## Templates — paint over these
+
+```bash
+node test/export-stack-templates.mjs      # -> assets/stacks/templates/<id>.png
+```
+
+Each template is the current placeholder at the exact grid the game expects
+(slice count, cell size, frame rows). Paint over it, keep the grid, save as
+`assets/stacks/<id>.png`, then point the creature at it:
+
+```js
+// index.html, STACKS table
+anglerfish: { src: 'assets/stacks/anglerfish.png', r: 34, slices: 16, height: 26, ... },
+```
+
+`r` (half the cell, in world px), `slices`, `height` (world px from the bottom
+slice to the top) and `fps` describe the stack. If your art needs more slices
+or a different footprint, change them; the strip just has to match.
+
+| id | creature | slices | frames | cell (world px) | stack height | rises from depth |
+|---|---|---|---|---|---|---|
+| `small_fish` | Glassfin | 6 | 4 | 30 | 6 | |
+| `crab` | Carapace | 8 | 2 | 42 | 10 | |
+| `jelly` | Drift Bell | 12 | 4 | 44 | 18 | |
+| `squid` | Inkmind | 8 | 4 | 42 | 9 | |
+| `wreck_drone` | Wreck Drone | 10 | 1 | 44 | 11 | |
+| `tentacle` | Reaching Arm | 16 | 4 | 54 | 40 | 60% of spawns |
+| `eye_cluster` | Witness Cluster | 10 | 1 | 38 | 12 | |
+| `small_eye` | Witness | 7 | 1 | 22 | 12 | |
+| `anglerfish` | Lanternjaw | 16 | 2 | 68 | 26 | 75% of spawns |
+| `void_maw` | Void Maw | 10 | 1 | 52 | 12 | |
+| `leviathan` | Leviathan Mote | 18 | 1 | 92 | 34 | always (boss) |
+| `vessel` | player sub | 12 | 2 | 50 | 15 | |
+
+**Slice budget.** More slices look smoother on tall creatures but cost more
+to draw: each slice is one image draw per creature per frame at High detail.
+Small swarm fodder should stay at 6–8 slices; bosses and the big risers can
+afford 16–20. Tall, thin shapes (the Reaching Arm) need more slices than
+flat ones (the Carapace).
+
+## Performance knobs (Options → Layer Detail)
+
+- **Auto** (default): starts at High and drops a tier when the frame rate
+  falls under ~51 fps, then tries to climb back after headroom returns.
+- **High**: every slice, full perspective.
+- **Medium**: every other slice.
+- **Low**: one pre-composited image per creature from a baked pose cache
+  (16–32 headings). About half the cost of the old vector renderer.
+
+---
+
+# Legacy flat sprites (Classic renderer)
+
+The **Classic** renderer (Options → Renderer) is the original vector art plus
+the v4.3 flat sprite layer described below. It is kept as a fallback and for
+side-by-side comparison; new art should target the stack format above.
 
 Drop-in art for the sprite layer (see the `SPRITES` registry in `index.html`).
 The game renders procedurally by default; any entity with a `sprite:'<id>'`

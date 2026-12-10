@@ -83,6 +83,21 @@ ok(env.state === 'play', "DESCEND puts the game into 'play'");
     ok(ev && ev.to === to, `${a}+${b} offers ${to}`);
   }
 }
+// --- Rising from the depths: a boss ascends, harmless & untargetable until it surfaces ---
+{
+  G.stageIdx = 0; env.av.startGame(); env.frame();
+  G.player.weapons = []; G.t = 300; // deep enough for a boss
+  env.av.spawnBoss();
+  const boss = G.enemies.find(e => e.boss);
+  ok(!!boss && boss.submerged && boss.z > 0, 'boss spawns submerged (rising from below)');
+  const hp0 = boss ? boss.hp : 0, php0 = G.player.hp;
+  if (boss) { boss.x = G.player.x; boss.y = G.player.y; } // directly beneath the vessel
+  env.frame();
+  ok(boss && !env.av.grid.map.size, 'submerged creature is not in the targeting grid');
+  ok(G.player.hp === php0 && boss.hp === hp0, 'submerged creature neither deals nor takes damage');
+  for (let i = 0; i < 60 && boss.submerged; i++) env.frame(100);
+  ok(boss && !boss.submerged && boss.z === 0, 'rising creature surfaces and joins the fight');
+}
 // Clean restart so the drive loop below begins from a fresh run.
 G.stageIdx = 0; env.av.startGame(); env.frame();
 

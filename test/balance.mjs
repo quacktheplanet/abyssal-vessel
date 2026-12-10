@@ -46,7 +46,8 @@ const MODEL = {
   // homing, pierce 1: ~2 converge on a focus, cluster = count
   parasite_swarm: (s, d) => ({ st: s.dmg * 2 / cd(d, s),             area: s.dmg * s.count / cd(d, s) }),
   // forward fan, pierce: ~1 torpedo on focus, cluster = count×pierce
-  torpedo_array:  (s, d) => ({ st: s.dmg / cd(d, s),                 area: s.dmg * cap(s.count * s.pierce, 12) / cd(d, s) }),
+  // + each torpedo detonates at end of pierce: 0.55×dmg splash in a 65px radius (v3.3)
+  torpedo_array:  (s, d) => ({ st: s.dmg * 1.55 / cd(d, s),          area: s.dmg * (cap(s.count * s.pierce, 12) + 0.55 * s.count * areaTargets(65)) / cd(d, s) }),
   // aura around player; ticks×dmg per cast to everyone inside the whole burst
   thermal_vent:   (s, d) => ({ st: s.dmg * s.ticks / cd(d, s),       area: s.dmg * s.ticks * areaTargets(s.radius) / cd(d, s) }),
   // beams target distinct foes; focus = 1 beam, cluster = beams×line

@@ -638,6 +638,7 @@ const rawCtx = canvas.getContext('2d', { alpha: false });
 const ctx = (function(c) {
   const fin = (v, fallback) => (typeof v === 'number' && isFinite(v)) ? v : fallback;
   const nonNeg = (v) => { v = fin(v, 0); return v < 0 ? 0 : v; };
+  const bound = {}; // cache bound methods: binding per call allocated garbage every draw
   const proxy = new Proxy(c, {
     get(t, prop) {
       if (prop === 'globalAlpha') return t.globalAlpha;
@@ -657,7 +658,8 @@ const ctx = (function(c) {
         };
       }
       const val = t[prop];
-      return typeof val === 'function' ? val.bind(t) : val;
+      if (typeof val !== 'function') return val;
+      return bound[prop] || (bound[prop] = val.bind(t));
     },
     set(t, prop, value) {
       if (prop === 'globalAlpha') {
@@ -853,6 +855,7 @@ const WEAPONS = {
         let ty = p.y + rand(-180, 180);
         let best = null, bd = 250 * 250;
         for (const e of G.enemies) {
+          if (e.dying || e.submerged) continue;
           const d = dist2(p, e);
           if (d < bd) { bd = d; best = e; }
         }
@@ -1062,10 +1065,12 @@ const WEAPONS = {
     baseCD: 1.1,
     maxLevel: 4,
     levels: [
-      { dmg: 18, count: 1, speed: 380, pierce: 1 },
-      { dmg: 22, count: 2, speed: 400, pierce: 1 },
-      { dmg: 28, count: 3, speed: 430, pierce: 2 },
-      { dmg: 36, count: 4, speed: 460, pierce: 3 },
+      // v5.0: rescaled into the v4.2 band now that the model counts the 65px
+      // detonation (0.55× splash). L1 stays a single heavy shot by design.
+      { dmg: 16, count: 1, speed: 380, pierce: 1 },
+      { dmg: 18, count: 2, speed: 400, pierce: 1 },
+      { dmg: 17, count: 3, speed: 430, pierce: 2 },
+      { dmg: 19, count: 4, speed: 460, pierce: 3 },
     ],
     levelDesc: lvl => [
       `Single torpedo. ${lvl.dmg} damage.`,
@@ -1967,6 +1972,7 @@ const ENEMIES = {
     hp: 45, dmg: 14, speed: 52, radius: 14,
     color: '#9b6bff', glow: 18, xp: 4,
     behavior: 'chase',
+    rise: 0.6, // 60% of spawns reach up from the abyss beneath the vessel
     draw(ctx, e) {
       ctx.save(); ctx.translate(e.x, e.y);
       ctx.shadowBlur = 18; ctx.shadowColor = e.color;
@@ -2037,6 +2043,7 @@ const ENEMIES = {
     hp: 120, dmg: 18, speed: 72, radius: 18,
     color: '#ffcc40', glow: 30, xp: 8,
     behavior: 'chase',
+    rise: 0.75, // most Lanternjaws ascend from below instead of swimming in from the edge
     draw(ctx, e) {
       ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.angle);
       ctx.shadowBlur = 16; ctx.shadowColor = '#ffcc40';
@@ -2112,6 +2119,7 @@ const ENEMIES = {
     hp: 200, dmg: 30, speed: 70, radius: 24,
     color: '#ff3060', glow: 36, xp: 14,
     behavior: 'chase', boss: true,
+    rise: 1,
     draw(ctx, e) {
       ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.angle);
       ctx.shadowBlur = 36; ctx.shadowColor = e.color;
@@ -2281,7 +2289,7 @@ const grid = {
   rebuild(list) {
     this.map.clear();
     for (const e of list) {
-      if (e.dying) continue;
+      if (e.dying || e.submerged) continue;
       const cx = Math.floor(e.x / this.cell);
       const cy = Math.floor(e.y / this.cell);
       const k = this._key(cx, cy);
@@ -2338,7 +2346,7 @@ function castBeam(x, y, dir, range, halfW, dmg, color) {
 }
 
 function damageEnemy(e, dmg) {
-  if (e.dying) return;
+  if (e.dying || e.submerged) return;
   e.hp -= dmg;
   e.flashT = 0.08;
   spawnHitParticles(e.x, e.y, e.color, 3);
@@ -2722,7 +2730,56 @@ function spawnEnemy() {
     pullVx: 0, pullVy: 0,
     ignite: null,
   };
+  if (def.rise && Math.random() < def.rise) {
+    const sp = riseSpot(0.45, 0.85);
+    e.x = sp.x; e.y = sp.y;
+    beginRise(e, false);
+  }
   G.enemies.push(e);
+}
+
+// ---- Rising from the depths ----
+// A rising creature starts RISE_DEPTH px below the play plane somewhere near
+// the vessel (on-screen), drifts toward it at reduced speed while ascending,
+// and only joins the fight once it breaks the surface plane. While submerged
+// it is untargetable and harmless (not in the grid, damageEnemy ignores it,
+// no contact damage) — the telegraph (murk silhouette, bubbles, a faint light
+// glimpse, surface ring) is the player's warning to move.
+function riseSpot(minFrac, maxFrac) {
+  const p = G.player, half = Math.min(W, H) / 2;
+  const a = rand(0, Math.PI * 2), r = half * rand(minFrac, maxFrac);
+  return { x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r };
+}
+function beginRise(e, boss) {
+  e.z = RISE_DEPTH;
+  e.submerged = true;
+  e.riseT = 0;
+  e.riseDur = RISE_TIME * (boss ? 1.35 : 1);
+  e.bubbleT = 0;
+}
+function updateRising(e, dt, p) {
+  e.riseT += dt;
+  const u = Math.min(1, e.riseT / e.riseDur);
+  e.z = RISE_DEPTH * (1 - u * u); // slow deep approach, then a lunge at the end
+  // drift toward the vessel at 45% speed — a shape gathering beneath you
+  const dx = p.x - e.x, dy = p.y - e.y, d = Math.hypot(dx, dy) || 1;
+  e.angle = Math.atan2(dy, dx);
+  e.vx = dx / d * e.speed * 0.45; e.vy = dy / d * e.speed * 0.45;
+  if (d > e.radius + p.radius + 30) { e.x += e.vx * dt; e.y += e.vy * dt; }
+  e.bubbleT -= dt;
+  if (e.bubbleT <= 0) {
+    e.bubbleT = 0.05 + (1 - u) * 0.12;
+    pushParticle({
+      x: e.x + rand(-e.radius, e.radius) * 0.8, y: e.y + rand(-e.radius, e.radius) * 0.8,
+      vx: rand(-8, 8), vy: rand(-28, -10), life: rand(0.6, 1.1), age: 0,
+      color: 'rgba(168, 227, 255, 0.55)', size: rand(0.8, 2.2) * (0.5 + u), ambient: true,
+    });
+  }
+  if (u >= 1) {
+    e.z = 0; e.submerged = false;
+    for (let i = 0; i < 10; i++) spawnHitParticles(e.x, e.y, 'rgba(200,240,255,0.8)', 1);
+    shake(e.boss ? 7 : 2.5);
+  }
 }
 
 // Spawn an enemy at a position (used by splits and bosses). Respects the enemy
@@ -2762,6 +2819,8 @@ function spawnBoss() {
   if (!e) return; // at cap — skip this boss spawn
   e.boss = true;
   e.hp *= 1.5; e.maxHp = e.hp;
+  // bosses always ascend from the abyss, close enough to see the shape coming
+  if (ENEMIES[type].rise) { const sp = riseSpot(0.4, 0.7); e.x = sp.x; e.y = sp.y; beginRise(e, true); }
 }
 
 // =========================================================================
@@ -2820,6 +2879,7 @@ function updateEnemies(dt) {
   const p = G.player;
   for (const e of G.enemies) {
     if (e.dying) { e.deathT = (e.deathT || 0) + dt; continue; } // inert corpse; play out death clip
+    if (e.submerged) { updateRising(e, dt, p); continue; }        // still ascending: no AI, no contact
     if (e.flashT > 0) e.flashT -= dt; e.flash = e.flashT > 0;
     if (e.ignite) {
       e.ignite.t += dt;
@@ -3158,7 +3218,7 @@ function updateSpires(dt) {
     if (v.tickT > 0.2) {
       v.tickT = 0;
       for (const e of G.enemies) {
-        if (e.dying) continue;
+        if (e.dying || e.submerged) continue;
         const d = Math.hypot(e.x - v.x, e.y - v.y);
         if (d < v.dmgR) damageEnemy(e, v.dmg);
       }
@@ -3497,6 +3557,7 @@ function pickAnim(anims, e) {
 // Corpse-linger time for a type: the death clip length, or 0 if none loaded
 // (0 ⇒ removed immediately, preserving the original lifecycle).
 function spriteDeathDur(type) {
+  if (stacksOn() && STACKS[type]) return SINK_TIME; // layered corpses sink & fade
   const id = ENEMIES[type] && ENEMIES[type].sprite;
   const c = id && _spriteCache[id];
   const dd = c && c.ready && c.def.anims && c.def.anims.death;
@@ -3532,8 +3593,609 @@ function drawSprite(ctx, id, e, rot) {
 }
 
 // =========================================================================
+//  LAYERED SPRITE STACKS  (v5.0 — "sprite stacking" renderer)
+//
+//  Every creature is a STACK of horizontal slices (bottom → top), like a CT
+//  scan. Each slice is a smooth (anti-aliased, NOT pixel) cross-section image.
+//  At runtime the slices are drawn bottom-up with a true top-down perspective:
+//  the screen centre is the vanishing point, so a slice h px above the play
+//  plane is scaled by D/(D-h) and pushed outward from centre. Near the middle
+//  you look straight down on a creature; toward the edges you see its flanks.
+//  The same projection handles DEPTH: an entity with z>0 sits below the play
+//  plane, so it draws smaller, converges toward centre and fades into murk —
+//  which is how the big fish rise up from the abyss (see RISE_* below).
+//
+//  ART PIPELINE
+//   • Placeholder art is painted in code by each STACKS[id].paint() and baked
+//     ONCE into an offscreen atlas (bakeStack). No asset files needed.
+//   • Real art later: a PNG strip of slices (slice 0 = bottom, left→right),
+//     each slice `cell` px square, rows = animation frames. Set `src` on the
+//     def and it replaces the painted placeholder (same layout). Paint the
+//     slices at 2× the on-screen size and keep them soft — no pixel grid.
+//
+//  COST MODEL (why this is fast): one drawImage per slice from a pre-baked
+//  atlas, no shadowBlur, no gradients, no path building per frame. Slice count
+//  per creature scales with OPTIONS.stackQuality (high/med/low). The old
+//  vector draw() functions remain as the 'classic' renderer and as fallback.
+// =========================================================================
+const STACK_CAM_D = 1000;   // camera height over the play plane (world px). Lower = stronger 3D.
+const STACK_TILT = 0.18;    // slight 3/4 pitch: each px of height also shifts up this much. 0 = pure top-down.
+// Detail tiers. high: every creature draws every slice. med: TALL creatures
+// (height >= STACK_TALL — the risers and bosses, where the 3D reads most)
+// keep full stacks; swarm fodder draws ONE pre-composited image from a baked
+// pose cache (16–32 headings). low: everything posed. 'auto' (default) starts
+// at high and steps down/up from the measured frame time.
+const STACK_QUALITY = { high: 1, med: 1 };
+const STACK_TALL = 20;
+const STACK_TIERS = ['high', 'med', 'low'];
+const RISE_DEPTH = 260;     // how far below the play plane rising creatures start (world px)
+const RISE_TIME = 2.4;      // seconds to surface (bosses take 1.35× longer)
+const SINK_TIME = 0.42;     // corpse sink-and-fade duration on death
+
+// --- tiny paint helpers (bake-time only; units = world px, nose → +x) ---
+const TAU = Math.PI * 2;
+function _ell(g, x, y, rx, ry, rot) {
+  if (rx <= 0.05 || ry <= 0.05) return false;
+  g.beginPath(); g.ellipse(x, y, rx, ry, rot || 0, 0, TAU); return true;
+}
+// outline only on the uppermost slices — outlining every slice reads as
+// topographic contour bands (the "voxel" look we want to avoid)
+function _edge(g, t, style, lw) { if (t < 0.999) return; g.strokeStyle = style; g.lineWidth = lw || 0.8; g.stroke(); }
+function _circ(g, x, y, r) { if (r <= 0.05) return false; g.beginPath(); g.arc(x, y, r, 0, TAU); return true; }
+// dome profile: 1 at t=t0, falls to 0 at t=1 (and below t0 if lower>0)
+function _dome(t, t0, lower) {
+  if (t >= t0) { const u = (t - t0) / (1 - t0 || 1); return Math.sqrt(Math.max(0, 1 - u * u)); }
+  const u = (t0 - t) / (t0 || 1); return Math.sqrt(Math.max(0, 1 - u * u * (lower || 0)));
+}
+// a soft-shaded body fill: radial gradient light at top-left
+function _bodyFill(g, rx, ry, cHi, cLo) {
+  const gr = g.createRadialGradient(-rx * 0.25, -ry * 0.35, 0, 0, 0, Math.max(rx, ry) * 1.1);
+  gr.addColorStop(0, cHi); gr.addColorStop(1, cLo);
+  return gr;
+}
+// fish silhouette: nose at +len/2, tail root at -len/2, max width `wid` at 35% from nose
+function _fishPath(g, len, wid, tailSwing, tailLen, tailW) {
+  const n = len / 2, b = -len / 2;
+  g.beginPath();
+  g.moveTo(n, 0);
+  g.bezierCurveTo(n, -wid * 0.75, n - len * 0.35, -wid, n - len * 0.45, -wid);
+  g.bezierCurveTo(b + len * 0.2, -wid * 0.9, b + len * 0.05, -wid * 0.3, b, -wid * 0.18);
+  if (tailLen > 0) {
+    const ty = Math.sin(tailSwing) * tailLen * 0.6, tx = b - Math.cos(tailSwing) * tailLen;
+    g.lineTo(tx - tailLen * 0.15, ty - tailW);
+    g.quadraticCurveTo(tx + tailLen * 0.25, ty, tx - tailLen * 0.15, ty + tailW);
+  }
+  g.lineTo(b, wid * 0.18);
+  g.bezierCurveTo(b + len * 0.05, wid * 0.3, b + len * 0.2, wid * 0.9, n - len * 0.45, wid);
+  g.bezierCurveTo(n - len * 0.35, wid, n, wid * 0.75, n, 0);
+  g.closePath();
+}
+
+// Each def: r = half-size of a slice cell (world px), slices, height (world px
+// from bottom slice to top), frames, fps, rotate ('heading' | 'spin' | 'none'),
+// glow {c, r, a} baked behind the bottom slice, deep:true bakes a murk row
+// (needed by creatures that rise from depth), shade = how much darker the
+// lowest slice is than the top (fake ambient occlusion).
+const STACKS = {
+  // ---------------- Glassfin — translucent darting fish ----------------
+  small_fish: {
+    r: 15, slices: 6, height: 6, frames: 4, fps: 9, rotate: 'heading', shade: 0.35,
+    glow: { c: '91,231,255', r: 14, a: 0.35 },
+    paint(g, t, f) {
+      const p = _dome(t, 0.45, 1);
+      const sw = Math.sin(f / 4 * TAU) * 0.45;
+      _fishPath(g, 17 * (0.55 + 0.45 * p), 4.6 * p + 0.3, sw, t > 0.15 && t < 0.85 ? 6 : 0, 3.6);
+      g.fillStyle = 'rgba(120,235,255,0.42)'; g.fill();
+      g.strokeStyle = 'rgba(200,250,255,0.85)'; g.lineWidth = 0.7; g.stroke();
+      if (t > 0.35 && t < 0.7) { // spine + gut glow
+        g.strokeStyle = 'rgba(230,255,255,0.9)'; g.lineWidth = 0.8;
+        g.beginPath(); g.moveTo(7, 0); g.lineTo(-8, Math.sin(sw) * 1.5); g.stroke();
+        if (_circ(g, 2, 0, 1.6)) { g.fillStyle = 'rgba(255,240,200,0.9)'; g.fill(); }
+      }
+      if (t > 0.6 && t < 0.95) for (const s of [-1, 1]) if (_circ(g, 5.2, s * 2.2 * p, 0.9)) { g.fillStyle = '#04141c'; g.fill(); }
+    },
+  },
+  // ---------------- Carapace — armored crab ----------------
+  crab: {
+    r: 21, slices: 8, height: 10, frames: 2, fps: 6, rotate: 'heading', shade: 0.5,
+    glow: { c: '255,149,96', r: 18, a: 0.25 },
+    paint(g, t, f) {
+      if (t < 0.32) { // legs + claws on the lowest slices
+        g.strokeStyle = '#c86a3a'; g.lineWidth = 2.2;
+        for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
+          const off = ((k + f) % 2 ? 1.5 : -1.5);
+          const bx = -5 + k * 5, by = s * 7;
+          g.beginPath(); g.moveTo(bx, by); g.lineTo(bx - 3 + off, s * 13); g.lineTo(bx - 5 + off, s * 17); g.stroke();
+        }
+      }
+      if (t > 0.12 && t < 0.5) for (const s of [-1, 1]) { // claws
+        g.strokeStyle = '#e07a42'; g.lineWidth = 2.6;
+        g.beginPath(); g.moveTo(6, s * 7); g.lineTo(12, s * 10); g.stroke();
+        if (_ell(g, 15, s * 10, 4.2, 3, s * 0.5)) { g.fillStyle = '#ff9a5c'; g.fill(); }
+        g.strokeStyle = '#3a1406'; g.lineWidth = 0.9; g.beginPath(); g.moveTo(19, s * 10.5); g.lineTo(14, s * 10); g.stroke();
+      }
+      const p = _dome(t, 0.15, 0.6);
+      if (_ell(g, 0, 0, 12.5 * p, 10.5 * p)) {
+        g.fillStyle = _bodyFill(g, 12.5 * p, 10.5 * p, '#ffc08a', '#c45a26'); g.fill();
+        _edge(g, t, 'rgba(255,210,170,0.6)', 0.7);
+      }
+      if (t > 0.75) for (const s of [-1, 1]) { // eye stalks
+        if (_circ(g, 9, s * 3.4, 1.7)) { g.fillStyle = '#1a0804'; g.fill(); }
+        if (_circ(g, 9.4, s * 3.0, 0.6)) { g.fillStyle = '#ffe2c0'; g.fill(); }
+      }
+    },
+  },
+  // ---------------- Drift Bell — jellyfish ----------------
+  jelly: {
+    r: 22, slices: 12, height: 18, frames: 4, fps: 4, rotate: 'none', shade: 0.25,
+    glow: { c: '168,227,255', r: 22, a: 0.4 },
+    paint(g, t, f) {
+      const pulse = 1 + Math.sin(f / 4 * TAU) * 0.1;
+      if (t < 0.5) { // trailing tentacles hang below the bell
+        const sway = t * 6 + f / 4 * TAU;
+        for (let k = 0; k < 8; k++) {
+          const a = k / 8 * TAU, rr = 9 * pulse;
+          if (_circ(g, Math.cos(a) * rr + Math.sin(sway + k) * 2.2, Math.sin(a) * rr + Math.cos(sway + k) * 2.2, 0.9)) {
+            g.fillStyle = 'rgba(190,235,255,0.75)'; g.fill();
+          }
+        }
+        if (_circ(g, Math.sin(sway) * 1.5, Math.cos(sway) * 1.5, 2.6 * (1 - t))) { g.fillStyle = 'rgba(220,180,255,0.55)'; g.fill(); }
+        return;
+      }
+      const u = (t - 0.5) / 0.5, R = 13 * pulse * Math.sqrt(Math.max(0, 1 - u * u * u));
+      if (_circ(g, 0, 0, R)) {
+        g.fillStyle = `rgba(168,227,255,${0.16 + u * 0.12})`; g.fill();
+        g.strokeStyle = `rgba(210,245,255,${0.75 - u * 0.4})`; g.lineWidth = 0.9; g.stroke();
+      }
+      if (u > 0.55) for (let k = 0; k < 4; k++) { // the four gonad "petals" seen from above
+        const a = k / 4 * TAU + 0.4;
+        if (_ell(g, Math.cos(a) * 4, Math.sin(a) * 4, 3, 1.8, a)) { g.fillStyle = 'rgba(255,190,240,0.35)'; g.fill(); }
+      }
+    },
+  },
+  // ---------------- Inkmind — ranged squid (mantle leads) ----------------
+  squid: {
+    r: 21, slices: 8, height: 9, frames: 4, fps: 7, rotate: 'heading', shade: 0.45,
+    glow: { c: '255,91,223', r: 18, a: 0.32 },
+    paint(g, t, f) {
+      if (t < 0.55) { // trailing arms
+        g.strokeStyle = '#c23aa8'; g.lineWidth = 1.5;
+        for (let k = -3; k <= 3; k++) {
+          const w = Math.sin(f / 4 * TAU + k) * 2.5;
+          g.beginPath(); g.moveTo(-3, k * 1.1);
+          g.quadraticCurveTo(-10, k * 2 + w, -17, k * 2.6 - w); g.stroke();
+        }
+      }
+      const p = _dome(t, 0.4, 0.8);
+      if (t > 0.3 && t < 0.7) { // fins near the mantle tip
+        g.fillStyle = 'rgba(255,120,230,0.7)';
+        g.beginPath(); g.moveTo(14, 0); g.lineTo(7, -6.5); g.lineTo(4, 0); g.lineTo(7, 6.5); g.closePath(); g.fill();
+      }
+      if (_ell(g, 4, 0, 11 * p, 5.5 * p)) { g.fillStyle = _bodyFill(g, 11 * p, 5.5 * p, '#ff9cf0', '#9a2384'); g.fill(); }
+      if (t > 0.45 && t < 0.85) for (const s of [-1, 1]) {
+        if (_circ(g, -2.5, s * 4.6 * p, 1.8)) { g.fillStyle = '#2a0424'; g.fill(); }
+        if (_circ(g, -2.2, s * 4.4 * p, 0.9)) { g.fillStyle = '#ffd6f6'; g.fill(); }
+      }
+    },
+  },
+  // ---------------- Wreck Drone — salvaged machine ----------------
+  wreck_drone: {
+    r: 22, slices: 10, height: 11, frames: 1, rotate: 'heading', shade: 0.55,
+    glow: { c: '184,200,216', r: 16, a: 0.18 },
+    paint(g, t) {
+      const ch = t < 0.2 ? 0.8 + t : t > 0.8 ? 1.8 - t : 1; // chamfered top & bottom
+      if (t < 0.35) for (const s of [-1, 1]) { // rear thrusters
+        g.fillStyle = '#26303c'; g.fillRect(-16, s * 8 - 2.5, 7, 5);
+        if (_circ(g, -16.5, s * 8, 1.6)) { g.fillStyle = 'rgba(255,140,80,0.8)'; g.fill(); }
+      }
+      g.beginPath();
+      const pts = [[14, 0], [10, -8], [-10, -9], [-14, 0], [-10, 9], [10, 8]];
+      pts.forEach(([x, y], k) => k ? g.lineTo(x * ch, y * ch) : g.moveTo(x * ch, y * ch));
+      g.closePath();
+      g.fillStyle = _bodyFill(g, 14, 9, '#66788c', '#2a3440'); g.fill();
+      _edge(g, t, '#b8c8d8', 0.9);
+      if (t > 0.5) { // panel seams + rust
+        g.strokeStyle = 'rgba(20,26,34,0.8)'; g.lineWidth = 0.7;
+        g.beginPath(); g.moveTo(-6, -8); g.lineTo(-6, 8); g.moveTo(3, -8); g.lineTo(3, 8); g.stroke();
+        if (_circ(g, -9, 4, 2.2)) { g.fillStyle = 'rgba(140,70,30,0.6)'; g.fill(); }
+      }
+      if (t > 0.7) { // sensor dome + red eye
+        if (_circ(g, 6, 0, 4.5 * ch)) { g.fillStyle = '#1a222c'; g.fill(); }
+        if (t > 0.88 && _circ(g, 7, 0, 2.2)) { g.fillStyle = '#ff3060'; g.fill(); }
+      }
+    },
+  },
+  // ---------------- Reaching Arm — a tentacle curling up out of the dark ----------------
+  tentacle: {
+    r: 27, slices: 16, height: 40, frames: 4, fps: 5, rotate: 'heading', shade: 0.6, deep: true,
+    glow: { c: '155,107,255', r: 20, a: 0.3 },
+    paint(g, t, f) {
+      const ph = f / 4 * TAU;
+      const cx = 15 * t * t + Math.sin(ph + t * 2) * 2.5 * t;   // curls toward its prey (+x)
+      const cy = Math.sin(t * 3.2 + ph) * 5 * t;
+      const R = 9.5 * (1 - t * 0.72) + (t < 0.12 ? (0.12 - t) * 30 : 0); // flared base
+      if (_circ(g, cx, cy, R)) {
+        g.fillStyle = _bodyFill(g, R, R, '#c7a4ff', '#4a2490'); g.fill();
+      }
+      if (t > 0.1) { const k = Math.floor(t * 16); if (k % 2 === 0 && _circ(g, cx - R * 0.55, cy + (k % 4 ? 1 : -1) * R * 0.35, R * 0.28)) { g.fillStyle = '#f0dcff'; g.fill(); } }
+    },
+  },
+  // ---------------- Witness Cluster — four eyeballs ----------------
+  eye_cluster: {
+    r: 19, slices: 10, height: 12, frames: 1, rotate: 'heading', shade: 0.45,
+    glow: { c: '255,91,223', r: 19, a: 0.38 },
+    paint(g, t) {
+      const H = 12, h = t * H;
+      const eyes = [[2, 0, 6, 6.2], [-6, -6, 5, 5], [-6, 6, 5, 5], [7, 0, 0, 0]];
+      for (const [x, y, hc, R] of eyes.slice(0, 3)) {
+        const rr = Math.sqrt(Math.max(0, R * R - (h - hc) * (h - hc)));
+        if (!_circ(g, x, y, rr)) continue;
+        g.fillStyle = _bodyFill(g, rr, rr, '#5a2050', '#1a0616'); g.fill();
+        if (h > hc + R * 0.35 && _circ(g, x + R * 0.38, y, rr * 0.55)) { g.fillStyle = '#ff5bdf'; g.fill(); }
+        if (h > hc + R * 0.6 && _circ(g, x + R * 0.45, y, rr * 0.25)) { g.fillStyle = '#fff0fb'; g.fill(); }
+      }
+    },
+  },
+  // ---------------- Witness — single eye ----------------
+  small_eye: {
+    r: 11, slices: 7, height: 12, frames: 1, rotate: 'heading', shade: 0.4,
+    glow: { c: '255,91,223', r: 11, a: 0.38 },
+    paint(g, t) {
+      const R = 6.2, h = t * 12, rr = Math.sqrt(Math.max(0, R * R - (h - 6) * (h - 6)));
+      if (!_circ(g, 0, 0, rr)) return;
+      g.fillStyle = _bodyFill(g, rr, rr, '#5a2050', '#1a0616'); g.fill();
+      if (h > 8 && _circ(g, 2.4, 0, rr * 0.55)) { g.fillStyle = '#ff5bdf'; g.fill(); }
+      if (h > 10 && _circ(g, 2.8, 0, rr * 0.28)) { g.fillStyle = '#fff0fb'; g.fill(); }
+    },
+  },
+  // ---------------- Lanternjaw — anglerfish, rises from below ----------------
+  anglerfish: {
+    r: 34, slices: 16, height: 26, frames: 2, fps: 3, rotate: 'heading', shade: 0.55, deep: true,
+    glow: { c: '255,204,64', r: 10, a: 0.0 },
+    paint(g, t, f) {
+      const p = _dome(t, 0.38, 0.9);
+      if (t < 0.4) { // underslung jaw jutting forward, lined with needle teeth
+        const jw = 11 * (0.6 + t);
+        if (_ell(g, 9, 0, 12, jw)) { g.fillStyle = '#3a1c0c'; g.fill(); }
+        g.fillStyle = '#ecdcc0';
+        for (let k = 0; k < 9; k++) {
+          const a = -1.2 + k * 0.3, x = 9 + Math.cos(a) * 11.5, y = Math.sin(a) * jw * 0.95;
+          g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 3.5, y + Math.sin(a) * 2.5); g.lineTo(x - Math.sin(a) * 1.2, y + Math.cos(a) * 1.2); g.closePath(); g.fill();
+        }
+      }
+      _fishPath(g, 40 * (0.55 + 0.45 * p), 14 * p + 0.5, f ? 0.25 : -0.25, t > 0.2 && t < 0.75 ? 10 : 0, 8);
+      g.fillStyle = _bodyFill(g, 18, 14, '#6a3a1a', '#1c0c04'); g.fill();
+      _edge(g, t, 'rgba(200,130,60,0.5)', 0.8);
+      if (t > 0.55 && t < 0.8) for (const s of [-1, 1]) {
+        if (_circ(g, 9, s * 7.5 * p, 2.2)) { g.fillStyle = '#0a0402'; g.fill(); }
+        if (_circ(g, 9.5, s * 7.2 * p, 0.9)) { g.fillStyle = '#ffe8a0'; g.fill(); }
+      }
+      if (t > 0.7) { // the illicium: a stalk arcing forward to the lure at the very top
+        const u = (t - 0.7) / 0.3, lx = 2 + u * 20, ly = 0;
+        if (_circ(g, lx, ly, 1.3)) { g.fillStyle = '#8a5a2a'; g.fill(); }
+        if (t > 0.97) {
+          const lg = g.createRadialGradient(lx, ly, 0, lx, ly, 9);
+          lg.addColorStop(0, 'rgba(255,250,200,1)'); lg.addColorStop(0.35, 'rgba(255,204,64,0.9)'); lg.addColorStop(1, 'rgba(255,204,64,0)');
+          g.fillStyle = lg; _circ(g, lx, ly, 9); g.fill();
+        }
+      }
+    },
+  },
+  // ---------------- Void Maw — spinning saucer of teeth ----------------
+  void_maw: {
+    r: 26, slices: 10, height: 12, frames: 1, rotate: 'spin', shade: 0.5,
+    glow: { c: '115,64,255', r: 24, a: 0.45 },
+    paint(g, t) {
+      const R = 16.5 * Math.pow(Math.max(0, 1 - Math.pow(2 * t - 1, 2)), 0.45) + 1;
+      if (_circ(g, 0, 0, R)) {
+        g.fillStyle = _bodyFill(g, R, R, '#4a2a8a', '#12061e'); g.fill();
+        _edge(g, t, "rgba(155,107,255,0.9)", 0.9);
+      }
+      if (t > 0.6) {
+        if (_circ(g, 0, 0, 7.5)) { g.fillStyle = '#05010a'; g.fill(); g.strokeStyle = '#b08bff'; g.lineWidth = 1; g.stroke(); }
+        g.fillStyle = '#d9c8ff';
+        for (let k = 0; k < 9; k++) {
+          const a = k / 9 * TAU, r0 = 7.5, r1 = 3 + (1 - t) * 6;
+          g.beginPath(); g.moveTo(Math.cos(a - 0.17) * r0, Math.sin(a - 0.17) * r0);
+          g.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); g.lineTo(Math.cos(a + 0.17) * r0, Math.sin(a + 0.17) * r0); g.closePath(); g.fill();
+        }
+      }
+    },
+  },
+  // ---------------- Leviathan Mote — boss serpent head ----------------
+  leviathan: {
+    r: 46, slices: 18, height: 34, frames: 1, rotate: 'heading', shade: 0.6, deep: true,
+    glow: { c: '255,48,96', r: 40, a: 0.3 },
+    paint(g, t) {
+      const p = _dome(t, 0.35, 0.85);
+      // neck trailing back
+      if (_ell(g, -26, Math.sin(t * 2) * 2, 18 * p + 2, 10 * p + 1)) { g.fillStyle = _bodyFill(g, 18, 10, '#8a1a2a', '#3a0610'); g.fill(); }
+      // head: a broad rounded wedge, brow ridges flaring at mid height
+      g.save(); g.translate(8, 0);
+      _fishPath(g, 60 * (0.6 + 0.4 * p), 19 * p + 1, 0, 0, 0);
+      g.restore();
+      g.fillStyle = _bodyFill(g, 30, 18, '#a8203a', '#2a0410'); g.fill();
+      _edge(g, t, 'rgba(255,80,120,0.6)', 1);
+      if (t < 0.3) { g.fillStyle = '#f0e0d0'; for (let k = 0; k < 6; k++) { const x = 26 - k * 4.5; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(x, s * 9); g.lineTo(x - 1.6, s * 5); g.lineTo(x - 3.2, s * 9); g.closePath(); g.fill(); } } }
+      if (t > 0.5 && t < 0.78) for (const s of [-1, 1]) {
+        if (_ell(g, 12, s * 9 * p, 4.2, 2.6, s * 0.3)) { g.fillStyle = '#ff3060'; g.fill(); }
+        if (_ell(g, 12.6, s * 9 * p, 1.2, 2.2, 0)) { g.fillStyle = '#1a0004'; g.fill(); }
+      }
+      if (t > 0.72) { g.fillStyle = '#c42848'; for (let k = 0; k < 6; k++) { const x = 14 - k * 8, w = 3.2 * (1 - t) * 4; g.beginPath(); g.moveTo(x + 3, 0); g.lineTo(x - 3, -w); g.lineTo(x - 5, 0); g.lineTo(x - 3, w); g.closePath(); g.fill(); } }
+    },
+  },
+  // ---------------- Player vessel ----------------
+  vessel: {
+    r: 25, slices: 12, height: 15, frames: 2, fps: 14, rotate: 'heading', shade: 0.5,
+    glow: { c: '91,231,255', r: 22, a: 0.3 },
+    paint(g, t, f) {
+      const p = _dome(t, 0.42, 0.9);
+      if (t > 0.3 && t < 0.6) { // horizontal stabilisers + bow planes
+        g.fillStyle = '#4a7aa0';
+        g.beginPath(); g.moveTo(-12, 0); g.lineTo(-19, -10); g.lineTo(-21, -10); g.lineTo(-18, 0); g.lineTo(-21, 10); g.lineTo(-19, 10); g.closePath(); g.fill();
+        g.fillRect(5, -11, 4, 22);
+      }
+      if (t > 0.35 && t < 0.55) { // propeller disc
+        g.strokeStyle = 'rgba(168,227,255,0.8)'; g.lineWidth = 1.2;
+        g.beginPath(); g.moveTo(-19, f ? -5 : -3.5); g.lineTo(-19, f ? 5 : 3.5); g.stroke();
+      }
+      if (_ell(g, 0, 0, 17 * (0.4 + 0.6 * p), 7.5 * p)) {
+        g.fillStyle = _bodyFill(g, 17, 7.5, '#5f8fb8', '#1a3048'); g.fill();
+        g.strokeStyle = 'rgba(168,227,255,0.75)'; g.lineWidth = 0.8; g.stroke();
+      }
+      if (t > 0.45 && t < 0.8 && _circ(g, 12 * (0.6 + 0.4 * p), 0, 3.2 * p + 0.6)) { g.fillStyle = '#f5e8c0'; g.fill(); }
+      if (t > 0.7) { // conning tower (sail) + rudder fin
+        if (_ell(g, -2, 0, 5.5, 3)) { g.fillStyle = '#3a5f82'; g.fill(); g.strokeStyle = '#a8e3ff'; g.lineWidth = 0.7; g.stroke(); }
+        g.fillStyle = '#4a7aa0'; g.fillRect(-20, -0.9, 7, 1.8);
+        if (t > 0.9 && _circ(g, -1, 0, 1.1)) { g.fillStyle = '#5be7ff'; g.fill(); }
+      }
+    },
+  },
+};
+
+const _stackCache = {};
+let _stackBakeScale = 0;
+// Bake one stack's slices into an offscreen atlas. Rows: [frames...], flash, (deep).
+function bakeStack(id) {
+  const d = STACKS[id];
+  if (!d) return null;
+  if (!_stackBakeScale) _stackBakeScale = Math.min(2, Math.max(1, DPR || 1));
+  const bs = _stackBakeScale;
+  const cell = Math.ceil(d.r * 2 * bs);
+  const img = d._img; // real art (PNG slice strip) once loaded, else the painted placeholder
+  const n = d.slices;
+  const srcCell = img ? img.width / n : 0;
+  const F = img ? Math.max(1, Math.round(img.height / srcCell)) : (d.frames || 1);
+  const flashRow = F, deepRow = d.deep ? F + 1 : -1;
+  const rows = F + 1 + (d.deep ? 1 : 0);
+  let cv, g;
+  try {
+    cv = document.createElement('canvas');
+    cv.width = cell * n; cv.height = cell * rows;
+    g = cv.getContext('2d');
+  } catch (e) { return null; }
+  if (!g || typeof g.drawImage !== 'function') return null;
+  for (let row = 0; row < rows; row++) {
+    const f = row < F ? row : 0;
+    for (let i = 0; i < n; i++) {
+      const t = n === 1 ? 1 : i / (n - 1);
+      g.save();
+      g.beginPath(); g.rect(i * cell, row * cell, cell, cell); g.clip();
+      g.translate(i * cell + cell / 2, row * cell + cell / 2);
+      g.scale(bs, bs);
+      g.lineJoin = 'round'; g.lineCap = 'round';
+      if (img) g.drawImage(img, i * srcCell, f * srcCell, srcCell, srcCell, -d.r, -d.r, d.r * 2, d.r * 2);
+      else d.paint(g, t, f, i, n);
+      g.globalCompositeOperation = 'source-atop';
+      if (row < F) {
+        const shade = (1 - t) * (img ? (d.artShade || 0) : (d.shade == null ? 0.5 : d.shade));
+        if (shade > 0.01) { g.fillStyle = `rgba(0,6,18,${shade})`; g.fillRect(-d.r, -d.r, d.r * 2, d.r * 2); }
+      } else if (row === flashRow) {
+        g.fillStyle = 'rgba(255,255,255,0.92)'; g.fillRect(-d.r, -d.r, d.r * 2, d.r * 2);
+      } else {
+        g.fillStyle = `rgba(2,12,24,${0.82 + 0.1 * (1 - t)})`; g.fillRect(-d.r, -d.r, d.r * 2, d.r * 2);
+      }
+      if (i === 0 && d.glow && d.glow.a > 0 && row !== deepRow) { // baked bioluminescent halo (replaces shadowBlur)
+        g.globalCompositeOperation = 'destination-over';
+        const gr = g.createRadialGradient(0, 0, 0, 0, 0, d.glow.r);
+        gr.addColorStop(0, `rgba(${d.glow.c},${d.glow.a})`); gr.addColorStop(1, `rgba(${d.glow.c},0)`);
+        g.fillStyle = gr; g.fillRect(-d.r, -d.r, d.r * 2, d.r * 2);
+      }
+      g.restore();
+    }
+  }
+  // Tight per-slice bounds (union over rows): most slices — dome tops, fins,
+  // the tentacle tip — fill a fraction of the cell, and the rasteriser pays
+  // for every pixel of the source rect, transparent or not.
+  const box = [];
+  let data = null;
+  try { data = g.getImageData && g.getImageData(0, 0, cv.width, cv.height).data; } catch (e) { data = null; }
+  for (let i = 0; i < n; i++) {
+    if (!data) { box.push([0, 0, cell, cell]); continue; }
+    let x0 = cell, y0 = cell, x1 = -1, y1 = -1;
+    for (let row = 0; row < rows; row++) {
+      for (let y = 0; y < cell; y++) {
+        const base = ((row * cell + y) * cv.width + i * cell) * 4 + 3;
+        for (let x = 0; x < cell; x++) {
+          if (data[base + x * 4] > 6) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        }
+      }
+    }
+    box.push(x1 < 0 ? [0, 0, 0, 0] : [x0, y0, x1 - x0 + 1, y1 - y0 + 1]);
+  }
+  return { cv, cell, n, F, flashRow, deepRow, d, bs, box, poses: undefined };
+}
+
+// Baked pose cache for the 'low' tier: the whole stack pre-composited (with
+// the fixed STACK_TILT view, no position-dependent perspective) at A headings.
+// Built lazily the first time a type is drawn at 'low'. Half-ish resolution.
+function getPoses(s) {
+  if (s.poses !== undefined) return s.poses;
+  s.poses = null;
+  try {
+    const d = s.d, pbs = s.bs * 0.75, n = s.n;
+    const tiltW = d.height * STACK_TILT;
+    const P = d.r * 2 + tiltW + 2;              // pose cell, world px
+    const pc = Math.ceil(P * pbs);
+    let A = 32, Fp = s.F;
+    if (pc * pc * A * (Fp + 1) > 1.4e6) Fp = 1;
+    if (pc * pc * A * (Fp + 1) > 1.4e6) A = 16;
+    const cv = document.createElement('canvas');
+    cv.width = pc * A; cv.height = pc * (Fp + 1);
+    const g = cv.getContext('2d');
+    if (!g) return null;
+    const dh = n > 1 ? d.height / (n - 1) : 0;
+    for (let row = 0; row <= Fp; row++) {
+      const srcRow = row < Fp ? row : s.flashRow;
+      for (let a = 0; a < A; a++) {
+        const ang = a / A * TAU, co = Math.cos(ang), si = Math.sin(ang);
+        const ox = a * pc + pc / 2, oy = row * pc + pc / 2 + tiltW * pbs / 2;
+        for (let i = 0; i < n; i++) {
+          const b = s.box[i]; if (!b[2]) continue;
+          g.setTransform(pbs * co, pbs * si, -pbs * si, pbs * co, ox, oy - i * dh * STACK_TILT * pbs);
+          g.drawImage(s.cv, i * s.cell + b[0], srcRow * s.cell + b[1], b[2], b[3],
+            b[0] / s.bs - d.r, b[1] / s.bs - d.r, b[2] / s.bs, b[3] / s.bs);
+        }
+      }
+    }
+    s.poses = { cv, pc, P, A, Fp, tiltW };
+  } catch (e) { s.poses = null; }
+  return s.poses;
+}
+function getStack(id) {
+  let s = _stackCache[id];
+  if (s === undefined) {
+    try { s = bakeStack(id); } catch (e) { s = null; }
+    _stackCache[id] = s;
+  }
+  return s;
+}
+function bakeAllStacks() { for (const id in STACKS) getStack(id); }
+// Real art: set STACKS[id].src = 'assets/stacks/<id>.png' (see assets/README).
+// Loads async; until it arrives (or if it fails) the painted placeholder is
+// used. On load the type's cache is dropped so the next draw re-bakes from art.
+function loadStackArt() {
+  if (typeof Image === 'undefined') return;
+  for (const id in STACKS) {
+    const d = STACKS[id];
+    if (!d.src) continue;
+    try {
+      const img = new Image();
+      img.onload = () => { d._img = img; delete _stackCache[id]; };
+      img.src = d.src;
+    } catch (e) { /* keep placeholder */ }
+  }
+}
+loadStackArt();
+function stacksOn() { return OPTIONS.renderer !== 'classic'; }
+
+// Current detail tier. 'auto' adapts from the smoothed real frame time: drop a
+// tier after ~1s below 51fps; try a tier back up after 6s of headroom, but a
+// tier that failed recently is locked out for 30s (no high↔med flapping).
+function stackTier() {
+  const o = OPTIONS.stackQuality;
+  if (o !== 'auto') return STACK_TIERS.indexOf(o) >= 0 ? o : 'high';
+  return STACK_TIERS[G._qIdx || 0];
+}
+function updateAutoQuality(dt) {
+  if (OPTIONS.stackQuality !== 'auto' || !stacksOn()) return;
+  if (G._qIdx === undefined) { G._qIdx = 0; G._qT = 0; G._fdt = 1 / 60; G._qLock = -1; G._qLockT = 0; }
+  G._fdt += (dt - G._fdt) * 0.06;
+  G._qT += dt;
+  if (G._qLockT > 0 && (G._qLockT -= dt) <= 0) G._qLock = -1;
+  if (G._fdt > 0.0195 && G._qT > 1 && G._qIdx < STACK_TIERS.length - 1) {
+    if (G._qT < 4) { G._qLock = G._qIdx; G._qLockT = 30; } // just stepped up and failed
+    G._qIdx++; G._qT = 0;
+  } else if (G._fdt < 0.0175 && G._qT > 6 && G._qIdx > 0 && G._qLock !== G._qIdx - 1) {
+    G._qIdx--; G._qT = 0;
+  }
+}
+
+// Draw stack `s` at world (x,y), `z` px BELOW the play plane (0 = surfaced),
+// rotated `ang`, using atlas row `row`, at opacity `alpha`. Writes the raw
+// context transform directly (one setTransform + one drawImage per slice);
+// the caller restores the camera transform afterwards (stackEnd).
+function drawStackAt(s, x, y, z, ang, row, alpha, tier) {
+  if (alpha <= 0.01) return;
+  const d = s.d, n = s.n, cell = s.cell, bs = s.bs, box = s.box;
+  const cx = W / 2 + (G._shx || 0), cy = H / 2 + (G._shy || 0);
+  const rx = x - G.cam.x, ry = y - G.cam.y;
+  const rc = rawCtx;
+  rc.globalAlpha = alpha > 1 ? 1 : alpha;
+  tier = tier || stackTier();
+  if (tier === 'med') tier = d.height >= STACK_TALL ? 'high' : 'low';
+  if (tier === 'low' && row !== s.deepRow) {
+    const ps = getPoses(s);
+    if (ps) {
+      const k = STACK_CAM_D / (STACK_CAM_D + z);
+      const a = ((Math.round(ang / TAU * ps.A) % ps.A) + ps.A) % ps.A;
+      const pr = row === s.flashRow ? ps.Fp : (row < ps.Fp ? row : 0);
+      const sc = k * DPR;
+      rc.setTransform(sc, 0, 0, sc, (cx + rx * k) * DPR, (cy + ry * k + z * STACK_TILT) * DPR);
+      rc.drawImage(ps.cv, a * ps.pc, pr * ps.pc, ps.pc, ps.pc, -ps.P / 2, -ps.P / 2 - ps.tiltW / 2, ps.P, ps.P);
+      return;
+    }
+    tier = 'med';
+  }
+  const q = STACK_QUALITY[tier] || 1;
+  const m = Math.min(n, Math.max(2, Math.round(n * q)));
+  const dh = n > 1 ? d.height / (n - 1) : 0;
+  const co = Math.cos(ang), si = Math.sin(ang);
+  const r = d.r, sy0 = row * cell;
+  for (let j = 0; j < m; j++) {
+    const i = m === n ? j : Math.round(j * (n - 1) / (m - 1));
+    const b = box[i];
+    if (!b[2]) continue;
+    const h = i * dh - z;
+    const k = STACK_CAM_D / (STACK_CAM_D - h);
+    const px = cx + rx * k, py = cy + ry * k - h * STACK_TILT;
+    const sc = k * DPR;
+    rc.setTransform(sc * co, sc * si, -sc * si, sc * co, px * DPR, py * DPR);
+    rc.drawImage(s.cv, i * cell + b[0], sy0 + b[1], b[2], b[3], b[0] / bs - r, b[1] / bs - r, b[2] / bs, b[3] / bs);
+  }
+}
+// Restore the world-camera transform used by the rest of render().
+function stackEnd() {
+  rawCtx.globalAlpha = 1;
+  rawCtx.setTransform(DPR, 0, 0, DPR, DPR * (W / 2 - G.cam.x + (G._shx || 0)), DPR * (H / 2 - G.cam.y + (G._shy || 0)));
+}
+function stackAngle(d, e) {
+  if (d.rotate === 'spin') return G.t * 0.9 + (e.id || 0);
+  if (d.rotate === 'none') return Math.sin(G.t * 0.7 + (e.id || 0)) * 0.25;
+  return e.angle || 0;
+}
+// Draw an enemy as a stack, handling hit-flash, rising murk and death-sink.
+// Returns false if this type has no stack (caller falls back to vector).
+function drawEnemyStack(e) {
+  const s = getStack(e.type);
+  if (!s) return false;
+  const d = s.d;
+  let z = e.z || 0, alpha = 1;
+  if (e.dying) { const u = Math.min(1, (e.deathT || 0) / SINK_TIME); z += u * 110; alpha = 1 - u; }
+  const F = s.F, fr = F > 1 ? Math.floor(G.t * (d.fps || 6) + (e.id || 0) * 0.37) % F : 0;
+  const ang = stackAngle(d, e);
+  if (z > 1 && s.deepRow >= 0) {
+    // emerging from the abyss: murk silhouette first, colour fades in near the surface
+    const zf = Math.min(1, z / RISE_DEPTH);
+    const murk = Math.min(1, (1 - zf) * 3) * alpha;
+    const colour = Math.pow(Math.max(0, 1 - zf * 2.4), 1.5) * alpha;
+    const t = 'high'; // risers are few; always full slices so the ascent reads
+    if (colour < 0.98) drawStackAt(s, e.x, e.y, z, ang, s.deepRow, murk, t);
+    drawStackAt(s, e.x, e.y, z, ang, fr, colour, t);
+  } else {
+    drawStackAt(s, e.x, e.y, z, ang, e.flashT > 0 && !e.dying ? s.flashRow : fr, alpha);
+  }
+  return true;
+}
+
+// =========================================================================
 //  RENDER
 // =========================================================================
+const _visScratch = [];
+function _stackOrder(a, b) {
+  const sa = STACKS[a.type], sb = STACKS[b.type];
+  return ((sa ? sa.height : 0) - (a.z || 0)) - ((sb ? sb.height : 0) - (b.z || 0));
+}
 function render() {
   const p = G.player;
   if (!p) return; // nothing to draw without a player; never crash on null
@@ -3547,6 +4209,9 @@ function render() {
     sy = rand(-G.shake, G.shake);
     G.shake *= 0.85;
   }
+  G._shx = sx; G._shy = sy; // stack projection needs the same shake offset
+  if (G.state === 'play') updateAutoQuality(G.dt || 0);
+  const layered = stacksOn();
 
   // background — depth-adaptive color, fades from ocean blue to abyss black
   const { idx } = currentZone();
@@ -3604,6 +4269,27 @@ function render() {
     ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
+
+  // creatures still below the play plane (rising from the abyss) draw UNDER
+  // everything that lives on the plane — pickups, effects, other enemies.
+  if (layered) {
+    let any = false;
+    for (const e of G.enemies) {
+      if (!(e.z > 1) || e.dying) continue;
+      any = true;
+      drawEnemyStack(e);
+    }
+    if (any) stackEnd();
+  }
+  // surface disturbance ring where a rising creature will break through
+  for (const e of G.enemies) {
+    if (!(e.z > 1) || e.dying) continue;
+    const u = 1 - e.z / RISE_DEPTH;
+    const pulse = 0.5 + Math.sin(G.t * 7 + e.id) * 0.5;
+    ctx.strokeStyle = e.boss ? `rgba(255,80,110,${0.15 + u * 0.45})` : `rgba(168,227,255,${0.1 + u * 0.35})`;
+    ctx.lineWidth = 1 + u * 1.5;
+    ctx.beginPath(); ctx.arc(e.x, e.y, e.radius * (1.1 + (1 - u) * 1.2) + pulse * 3, 0, Math.PI * 2); ctx.stroke();
+  }
 
   // pickups
   for (const pk of G.pickups) {
@@ -3821,13 +4507,34 @@ function render() {
   // capped swarm are off-screen approaching, so this slashes draw/shadow cost.
   const viewL = G.cam.x - W / 2 - 40, viewR = G.cam.x + W / 2 + 40;
   const viewT = G.cam.y - H / 2 - 40, viewB = G.cam.y + H / 2 + 40;
+  // Layered pass: visible surfaced enemies (and sinking corpses), painter-
+  // sorted so taller stacks draw over shorter neighbours.
+  if (layered) {
+    const vis = _visScratch; vis.length = 0;
+    for (const e of G.enemies) {
+      if (e.x < viewL || e.x > viewR || e.y < viewT || e.y > viewB) continue;
+      if (e.z > 1 && !e.dying) continue; // drawn in the submerged pass
+      vis.push(e);
+    }
+    vis.sort(_stackOrder);
+    for (const e of vis) {
+      if (!drawEnemyStack(e)) { stackEnd(); if (ENEMIES[e.type].draw) ENEMIES[e.type].draw(ctx, e); }
+    }
+    stackEnd();
+  }
   for (const e of G.enemies) {
     if (e.x < viewL || e.x > viewR || e.y < viewT || e.y > viewB) continue; // off-screen, skip draw
-    // Sprite if this type has one loaded; otherwise the vector draw().
-    const sid = ENEMIES[e.type].sprite;
-    if (!(sid && drawSprite(ctx, sid, e, e.angle))) {
-      if (ENEMIES[e.type].draw) ENEMIES[e.type].draw(ctx, e);
+    if (e.dying && layered) continue;
+    if (!layered) {
+      // Classic renderer: sprite if this type has one loaded; otherwise vector draw().
+      if (e.z > 1) ctx.globalAlpha = Math.max(0.08, 1 - e.z / RISE_DEPTH);
+      const sid = ENEMIES[e.type].sprite;
+      if (!(sid && drawSprite(ctx, sid, e, e.angle))) {
+        if (ENEMIES[e.type].draw) ENEMIES[e.type].draw(ctx, e);
+      }
+      ctx.globalAlpha = 1;
     }
+    if (e.z > 1) continue; // no ignite ring / hp bar while submerged
     // ignite indicator
     if (e.ignite) {
       ctx.save();
@@ -4083,6 +4790,21 @@ function render() {
   const depthExt = Math.max(0, (95 - darkness * 94) * p.stats.light * OPTIONS.lightIntensity);
   if (depthExt > 5) addLight(screenPx, screenPy, depthExt, 0.88);
 
+  // Rising creatures: a faint glimpse of the shape, so the threat is readable
+  // even in the pitch-black zones. Lanternjaw lures glow wherever they are.
+  for (const e of G.enemies) {
+    if (e.dying) continue;
+    if (e.z > 1) {
+      const u = 1 - e.z / RISE_DEPTH;
+      addLight(wx(e.x), wy(e.y), e.radius * (1.6 + u * 1.4), 0.12 + u * 0.4);
+    }
+    if (e.type === 'anglerfish') {
+      const k = STACK_CAM_D / (STACK_CAM_D - (26 - (e.z || 0)));
+      const lx = e.x + Math.cos(e.angle) * 22, ly = e.y + Math.sin(e.angle) * 22;
+      addLight(W / 2 + sx + (lx - camx) * k, H / 2 + sy + (ly - camy) * k, 48, 0.6 * (1 - (e.z || 0) / RISE_DEPTH * 0.5));
+    }
+  }
+
   // XP gems — bioluminescent spheres; clusters illuminate the water
   for (const pk of G.pickups) {
     if (pk.type !== 'xp') continue;
@@ -4250,7 +4972,17 @@ function drawPlayer(ctx, p) {
   ctx.beginPath(); ctx.arc(0, 0, lightR, 0, Math.PI * 2); ctx.fill();
   ctx.restore();
 
-  // body — sprite if available, else the vector vessel below
+  // body — layered stack, else sprite if available, else the vector vessel below
+  if (stacksOn()) {
+    const s = getStack('vessel');
+    if (s) {
+      const moving = Math.abs(p.vx) + Math.abs(p.vy) > 20;
+      const fr = moving ? Math.floor(G.t * 14) % s.F : 0;
+      drawStackAt(s, p.x, p.y, 0, p.lastMoveAngle || 0, p.flashT > 0 ? s.flashRow : fr, 1, 'high');
+      stackEnd();
+      return;
+    }
+  }
   if (drawSprite(ctx, 'vessel', p, p.lastMoveAngle)) return;
 
   ctx.save();
@@ -4486,6 +5218,7 @@ function presentUpgrades() {
   container.innerHTML = '';
   for (const c of choices) {
     const div = document.createElement('div');
+    div._choice = c; // read by the balance bot (test/sim.mjs); inert otherwise
     div.className = 'upgrade-card';
     if (c.kind === 'evolution') div.classList.add('evolution');
     if (c.kind === 'passive') div.classList.add('passive');
@@ -4741,6 +5474,8 @@ const OPTIONS = Object.assign({
   lightIntensity: 1,    // flashlight / darkness brightness (0.6 .. 1.4)
   reducedMotion: false, // fewer particles, no shake (accessibility / low-end)
   startWeapon: 'sonar_pulse', // which weapon the vessel launches with
+  renderer: 'layered',  // 'layered' (sprite stacks) | 'classic' (original vector)
+  stackQuality: 'auto', // creature detail: auto | high | med | low (see STACK_TIERS)
 }, SAVE.options || {});
 // Applied per-run at startGame (gameplay-affecting options). Render-affecting
 // options are read live from OPTIONS where they're used.
@@ -4792,6 +5527,7 @@ function startGame() {
   G.best = SAVE.best[activeStage().id] || 0;
   G.player = makePlayer();
   applyOptionsToRun();
+  try { bakeAllStacks(); } catch (e) { /* stacks fall back to vector per type */ }
   hideAllScreens();
   document.getElementById('hud').classList.remove('hidden');
   updateHUD();
@@ -4914,6 +5650,14 @@ const OPTION_SCHEMA = [
   {
     key: 'lightIntensity', name: 'Beam Intensity', desc: 'Flashlight / darkness brightness.', type: 'cycle',
     values: [0.7, 1, 1.3], labels: ['DIM', 'NORMAL', 'BRIGHT'],
+  },
+  {
+    key: 'renderer', name: 'Renderer', desc: 'Layered 3D creatures or the classic vector look.', type: 'cycle',
+    values: ['layered', 'classic'], labels: ['LAYERED', 'CLASSIC'],
+  },
+  {
+    key: 'stackQuality', name: 'Layer Detail', desc: 'Slices per creature. Lower = faster on old phones.', type: 'cycle',
+    values: ['auto', 'high', 'med', 'low'], labels: ['AUTO', 'HIGH', 'MEDIUM', 'LOW'],
   },
   {
     key: 'startWeapon', name: 'Starting System', desc: 'Weapon the vessel launches with.', type: 'cycle',
@@ -5148,6 +5892,22 @@ if (typeof window !== 'undefined' && window.__avExpose) {
   window.__av = {
     G, CAPS, WEAPONS, EVOLUTIONS, ARTIFACTS, PASSIVES, ENEMIES, ZONES,
     STAGES, SAVE, OPTIONS, CONTENT_ISSUES, SPRITES, startGame, makePlayer, stageClear, activeStage, damagePlayer, getEvolution, levelUp,
+    input, render, spawnEnemyAt, killEnemy, grid, STACKS, getStack, spawnEnemy, spawnBoss,
+    // Art template: the placeholder's raw slices (no shading/glow) as a PNG
+    // data URL in the exact strip layout STACKS[id].src expects, at `scale`
+    // px per world px. Used by test/export-stack-templates.mjs.
+    exportStackStrip(id, scale) {
+      const d = STACKS[id], n = d.slices, F = d.frames || 1, c = Math.ceil(d.r * 2 * scale);
+      const cv = document.createElement('canvas'); cv.width = c * n; cv.height = c * F;
+      const g = cv.getContext('2d');
+      for (let f = 0; f < F; f++) for (let i = 0; i < n; i++) {
+        g.save(); g.beginPath(); g.rect(i * c, f * c, c, c); g.clip();
+        g.translate(i * c + c / 2, f * c + c / 2); g.scale(c / (d.r * 2), c / (d.r * 2));
+        g.lineJoin = 'round'; g.lineCap = 'round';
+        d.paint(g, n === 1 ? 1 : i / (n - 1), f, i, n); g.restore();
+      }
+      return cv.toDataURL('image/png');
+    },
   };
 }
 
