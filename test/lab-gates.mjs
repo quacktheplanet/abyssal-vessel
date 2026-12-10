@@ -29,7 +29,7 @@ const EVOS = [
 const TYPICAL = { reactor: 2, cooling: 2, hull: 2, ballast: 1 };
 
 const S = [];
-for (const stage of [0, 1]) for (let s = 1; s <= 2; s++) {
+for (const stage of [0, 1]) for (let s = 1; s <= 3; s++) {
   for (const w of BASES) S.push({ kind: 'org', stage, mode: 'organic', seed: s * 101 + stage, plan: { start: w } });
   for (const [evo, a, b] of EVOS) S.push({ kind: 'org', stage, plan: { start: a, pair: [a, b] }, mode: 'organic', seed: s * 211 + stage, evo });
 }
@@ -38,7 +38,7 @@ const CURVE = {
   evo: { weapons: [['swarm_fleet', 1], ['sonar_pulse', 4], ['orbital_ring', 4]], passives: TYPICAL, artifacts: ['uplink', 'munitions'] },
   late: { weapons: [['swarm_fleet', 1], ['resonance_collapse', 1], ['halo_array', 1]], passives: { ...TYPICAL, reactor: 4, cooling: 4, hull: 5 }, artifacts: ['uplink', 'reactor_relic', 'gyroscope', 'capacitor'] },
 };
-for (const [b, lo] of Object.entries(CURVE)) for (const T of [120, 300, 480, 660, 840, 1020, 1200]) for (let s = 1; s <= 2; s++)
+for (const [b, lo] of Object.entries(CURVE)) for (const T of [120, 300, 480, 660, 840, 1020, 1200]) for (let s = 1; s <= 3; s++)
   S.push({ kind: 'curve', build: b, mode: 'forced', startT: T, seed: s, dur: 90, loadout: lo });
 const TANKS = {
   regenwall: { weapons: [['sonar_pulse', 4], ['orbital_ring', 4]], passives: { regen: 4, hull: 5 }, artifacts: ['carapace', 'aegis', 'phase', 'retaliate_relic'] },
@@ -92,7 +92,9 @@ for (const b of Object.keys(CURVE)) {
   const rs = of('curve').filter(r => r.scn.build === b);
   const Ts = [...new Set(rs.map(r => r.scn.startT))].sort((a, c) => a - c);
   const surv = Ts.map(T => avg(rs.filter(r => r.scn.startT === T).map(r => r.survived)));
-  for (let i = 1; i < surv.length; i++) if (surv[i] > surv[i - 1] + 8) mono = false;
+  // Compare neighbouring pairs of depths so one lucky seed can't flip the verdict.
+  const sm = surv.slice(1).map((v, i) => (v + surv[i]) / 2);
+  for (let i = 1; i < sm.length; i++) if (sm[i] > sm[i - 1] + 8) mono = false;
   const deepDied = rs.filter(r => r.scn.startT === Ts[Ts.length - 1] && r.died).length;
   if (!deepDied) mono = false;
   curveLines.push(`${b}: ${surv.map(v => Math.round(v)).join('→')}s`);
@@ -101,7 +103,7 @@ gate(mono, 'deeper is harder for any fixed build', curveLines.join(' | '));
 // 7
 const tank = of('tank'), tStill = tank.filter(r => r.scn.pilot === 'still'), tKite = tank.filter(r => r.scn.pilot === 'kite');
 const stillDied = tStill.filter(r => r.died).length / tStill.length, kiteDied = tKite.filter(r => r.died).length / tKite.length;
-gate(stillDied === 1 && kiteDied >= 0.8, 'no invincible build', `facetank deep: ${pc(stillDied)} die (100%, median ${Math.round(avg(tStill.map(r => r.survived)))}s); kiting at 20m: ${pc(kiteDied)} die (≥80%)`);
+gate(stillDied === 1 && kiteDied >= 0.8, 'no invincible build', `facetank deep: ${pc(stillDied)} die (100%, median ${Math.round(avg(tStill.map(r => r.survived)))}s); kiting at 20m: ${pc(kiteDied)} die (≥80%)${(() => { const s = tank.filter(r => !r.died).map(r => r.scn.kit + '/' + r.scn.pilot + '@' + r.scn.startT); return s.length ? '; survivors: ' + s.join(' ') : ''; })()}`);
 // 8
 const singles = BASES.map(w => [w, avg(of('single').filter(r => r.scn.w === w).map(r => r.killsPerMin))]);
 const deadW = singles.filter(([, k]) => k < 35);

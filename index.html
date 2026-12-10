@@ -1774,9 +1774,9 @@ const ARTIFACTS = {
   },
   carapace: {
     id: 'carapace', name: 'Carapace Plating', icon: '▣',
-    desc: '+60 max hull and regenerate 1 hull/sec.',
-    apply: (p) => { p.maxHp += 60; p.hp += 60; p.stats.regen += 1; },
-    remove: (p) => { p.maxHp -= 60; if (p.hp > p.maxHp) p.hp = p.maxHp; p.stats.regen -= 1; },
+    desc: '+60 max hull and regenerate 0.6 hull/sec.',
+    apply: (p) => { p.maxHp += 60; p.hp += 60; p.stats.regen += 0.6; },
+    remove: (p) => { p.maxHp -= 60; if (p.hp > p.maxHp) p.hp = p.maxHp; p.stats.regen -= 0.6; },
   },
   phase: {
     id: 'phase', name: 'Phase Cloak', icon: '◌',
@@ -2435,6 +2435,13 @@ function triggerRetaliation(p) {
   }
 }
 
+// Invulnerability after a hit. It shrinks with depth (deep creatures strike in
+// quicker succession), so i-frame stacking can't cap incoming damage forever.
+function hitInvuln(p) {
+  const zp = zoneProgress(), zf = zp.idx + Math.min(1, zp.frac);
+  return (TUNE.iframes + (p._phase || 0) * 0.4) * Math.max(0.55, 1 - zf * TUNE.ifZone);
+}
+
 function damagePlayer(dmg) {
   if (!G.player) return;
   const p = G.player;
@@ -2443,7 +2450,7 @@ function damagePlayer(dmg) {
   if (p.shieldMax > 0 && p.shieldReady) {
     p.shieldReady = false;
     p.shieldT = 0;
-    p.invuln = TUNE.iframes + (p._phase || 0) * 0.5;
+    p.invuln = hitInvuln(p);
     shake(4);
     // visual: bright shield-break ring
     pushEffect({
@@ -2456,7 +2463,7 @@ function damagePlayer(dmg) {
     return;
   }
   p.hp -= dmg;
-  p.invuln = TUNE.iframes + (p._phase || 0) * 0.5;
+  p.invuln = hitInvuln(p);
   p.flashT = 0.1;
   shake(5);
   const flash = document.getElementById('damage-flash');
@@ -2507,7 +2514,7 @@ const STAGES = [
   {
     id: 'cold_below', numeral: 'II', name: 'The Cold Below',
     flavor: 'Colder, faster, hungrier. Whatever lives here learned from the last vessel.',
-    difficulty: 1.45, spawnMult: 1.18, hpRamp: 0.0050, dmgRamp: 0.0016,
+    difficulty: 1.3, spawnMult: 1.1, hpRamp: 0.0050, dmgRamp: 0.0016,
     clearTime: 600, endless: false,
     clearFlavor: 'The cold could not fold you. Something deeper is listening now.',
   },
@@ -2682,12 +2689,12 @@ function currentZone() {
 // any of them per scenario through window.__avTune to sweep variants; the
 // shipped game always uses these defaults.
 const TUNE = Object.assign({
-  fieldBase: 10, fieldSlope: 5, fieldSlope2: 3, fieldCap: 200, // director floor: base + slope/min (to 10 min) + slope2/min after
+  fieldBase: 10, fieldSlope: 6.5, fieldSlope2: 3, fieldCap: 200, // director floor: base + slope/min (to 10 min) + slope2/min after
   fieldFill: 0.35, fieldFillMax: 6,  // how fast the director refills a thin field (spawns/s)
   ahead: 0.45,                       // share of spawns placed ahead of a moving vessel
   hpZone: 0.45, dmgZone: 0.13,       // per-zone enemy HP / damage step
   spdZone: 0, spdTime: 0.0002, spdCap: 0.15, // enemy speed growth (gentle: speed is the sharpest knob)
-  iframes: 0.7,                      // player invulnerability after a hit (s)
+  iframes: 0.7, ifZone: 0.07,         // post-hit invulnerability, shrinking with depth                      // player invulnerability after a hit (s)
   ringBase: 14, ringSlope: 1.6,      // encirclement ring size: base + per minute
   hpRampMul: 1, dmgRampMul: 1,       // multipliers on each stage's per-second HP / damage ramps
   lunge: true, gate: true,           // lab ablation switches (always on in the game)
