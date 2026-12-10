@@ -54,7 +54,7 @@ for (const [k, lo] of Object.entries(TANKS)) for (let s = 1; s <= 2; s++) {
   S.push({ kind: 'tank', kit: k, pilot: 'kite', mode: 'forced', startT: 1200, seed: s, dur: 150, loadout: lo });
 }
 for (const w of BASES) for (let s = 1; s <= 2; s++) S.push({ kind: 'single', w, mode: 'forced', startT: 300, seed: s, dur: 60, loadout: { weapons: [[w, 4]] } });
-for (const [evo] of EVOS) for (let s = 1; s <= 2; s++)
+for (const [evo] of EVOS) for (let s = 1; s <= 3; s++)
   S.push({ kind: 'evo', evo, mode: 'forced', startT: 720, seed: s, dur: 75, loadout: { weapons: [[evo, 1], ['drone_gun', 4]], passives: TYPICAL } });
 for (const x of S) { x.seed += SO; x.id = `${x.kind}#${x.seed}`; if (TUNE) x.tune = TUNE; }
 
