@@ -294,7 +294,7 @@ Headless, no rendering (`window.__avNoRender`), parallel over all cores (`test/l
 - Suites: `organic`, `core`, `singles` (13 weapons × 6 depths), `pairs` (78 pairs × 3 depths), `evos` (10 evolutions + pairs × 4 depths), `artifacts` (20 artifacts each on a kit it suits, vs the bare kit), `tank`, `curve`, `all`. `node test/lab-report.mjs <json>` digests a results file.
 
 ### The gates (`node test/lab-gates.mjs`, about 4 min, exit 1 on failure)
-375 scenarios; `AV_TUNE='{"knob":v}'` tries overrides, `AV_SEED_OFFSET=5000` re-checks on fresh seeds. Current results (v5.2):
+384 scenarios; `AV_TUNE='{"knob":v}'` tries overrides, `AV_SEED_OFFSET=5000` re-checks on fresh seeds. Current results (v5.2):
 
 | # | rule | result |
 |---|---|---|
@@ -304,7 +304,7 @@ Headless, no rendering (`window.__avNoRender`), parallel over all cores (`test/l
 | 4 | no difficulty wall | worst minute holds 21% of deaths (≤30%) |
 | 5 | creatures always coming | on screen 6 → 12 → 20 at 1/4/8 min |
 | 6 | evolutions reachable | 83% of stage-I evolution plans evolve, ~5 min |
-| 7 | deeper is harder for any fixed build | survival falls with T for mid/evo/late kits, and the deepest probe kills |
+| 7 | deeper is harder for any fixed build | survival falls with T (2–25 min) for mid/evo/late kits, and the deepest probe kills. A fully stacked triple-evolution kit wipes the screen to ~20 min, then half die by 23 min and all by 26 (the owner's "payoff at 15–20 min, then the deep wins") |
 | 8 | no invincible build | 5 defensive kits facetanking at 12/17 min: 100% die; kiting at 20 min: 100% die |
 | 9 | no dead weapons | every max weapon ≥ 96 kills/min at 5 min |
 | 10 | evolutions in band at 12 min | none take 0 damage; none under 45% of the median kill rate |

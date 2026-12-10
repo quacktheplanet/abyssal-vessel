@@ -44,7 +44,7 @@ const CURVE = {
   evo: { weapons: [['swarm_fleet', 1], ['sonar_pulse', 4], ['orbital_ring', 4]], passives: TYPICAL, artifacts: ['uplink', 'munitions'] },
   late: { weapons: [['swarm_fleet', 1], ['resonance_collapse', 1], ['halo_array', 1]], passives: { ...TYPICAL, reactor: 4, cooling: 4, hull: 5 }, artifacts: ['uplink', 'reactor_relic', 'gyroscope', 'capacitor'] },
 };
-for (const [b, lo] of Object.entries(CURVE)) for (const T of [120, 300, 480, 660, 840, 1020, 1200]) for (let s = 1; s <= 3; s++)
+for (const [b, lo] of Object.entries(CURVE)) for (const T of [120, 300, 480, 660, 840, 1020, 1200, 1500]) for (let s = 1; s <= 3; s++)
   S.push({ kind: 'curve', build: b, mode: 'forced', startT: T, seed: s, dur: 90, loadout: lo });
 const TANKS = {
   regenwall: { weapons: [['sonar_pulse', 4], ['orbital_ring', 4]], passives: { regen: 4, hull: 5 }, artifacts: ['carapace', 'aegis', 'phase', 'retaliate_relic'] },
