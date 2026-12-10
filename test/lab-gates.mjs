@@ -16,6 +16,8 @@
 //   9. No evolution trivialises the deep or falls flat next to the others.
 //  10. Running away is not a strategy: holding one heading dies, and dies
 //      sooner than fighting the swarm while moving.
+//  11. The stage ladder climbs: stage III clears less often than II, and the
+//      endless stage IV lasts long enough to be a run (median ≥ 4.5 min).
 import { runAll } from './lab/pool.mjs';
 
 const TUNE = process.env.AV_TUNE ? JSON.parse(process.env.AV_TUNE) : null;
@@ -58,6 +60,8 @@ for (const [k, lo] of Object.entries(TANKS)) for (let s = 1; s <= 2; s++) {
 for (const w of BASES) for (let s = 1; s <= 2; s++) S.push({ kind: 'single', w, mode: 'forced', startT: 300, seed: s, dur: 60, loadout: { weapons: [[w, 4]] } });
 for (const [evo] of EVOS) for (let s = 1; s <= 3; s++)
   S.push({ kind: 'evo', evo, mode: 'forced', startT: 720, seed: s, dur: 75, loadout: { weapons: [[evo, 1], ['drone_gun', 4]], passives: TYPICAL } });
+for (const stage of [2, 3]) for (let s = 1; s <= 2; s++) for (const w of BASES)
+  S.push({ kind: 'ladder', stage, mode: 'organic', seed: s * 307 + stage, plan: { start: w }, dur: stage === 3 ? 1500 : undefined });
 const RUN = { early: { weapons: [['sonar_pulse', 3], ['drone_gun', 2]] },
   mid: { weapons: [['sonar_pulse', 4], ['drone_gun', 4], ['torpedo_array', 3]], passives: { reactor: 2, cooling: 1, ballast: 2 } },
   ring: { weapons: [['orbital_ring', 4], ['ink_plume', 4]], passives: { ballast: 3, hull: 2 } } };
@@ -127,6 +131,13 @@ gate(!trivial.length && !flat.length, 'evolutions in band at 12m', `${trivial.le
 const runs = of('run'), fl = runs.filter(r => r.scn.pilot === 'flee'), kt = runs.filter(r => r.scn.pilot === 'kite');
 const flDied = fl.filter(r => r.died).length / Math.max(1, fl.length), flS = avg(fl.map(r => r.survived)), ktS = avg(kt.map(r => r.survived));
 gate(flDied >= 0.9 && flS < ktS * 0.7, 'running away is not a strategy', `straight-line fleeing: ${pc(flDied)} die (≥90%), lasts ${Math.round(flS)}s vs ${Math.round(ktS)}s fighting on the move (<70%)`);
+
+// 11
+const lad = of('ladder'), s3 = lad.filter(r => r.stage === 2), s4 = lad.filter(r => r.stage === 3);
+const c3 = s3.filter(r => r.cleared).length / Math.max(1, s3.length);
+const m4 = (() => { const e = s4.map(r => r.endT).sort((a, b) => a - b); return e[e.length >> 1] || 0; })();
+const best4 = Math.max(0, ...s4.map(r => r.endT));
+gate(c3 < c2 && c3 <= 0.3 && m4 >= 270, 'stage ladder climbs', `stage III clear ${pc(c3)} (below II's ${pc(c2)}, ≤30%); endless IV median ${Math.round(m4)}s (≥270), best ${Math.round(best4)}s`);
 
 console.log(`${fails ? 'GATES FAILED: ' + fails : 'ALL GATES PASSED'} (${Math.round((Date.now() - t0) / 1000)}s)`);
 process.exit(fails ? 1 : 0);

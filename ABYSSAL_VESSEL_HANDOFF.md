@@ -294,7 +294,7 @@ Headless, no rendering (`window.__avNoRender`), parallel over all cores (`test/l
 - Suites: `organic`, `core`, `singles` (13 weapons × 6 depths), `pairs` (78 pairs × 3 depths), `evos` (10 evolutions + pairs × 4 depths), `artifacts` (20 artifacts each on a kit it suits, vs the bare kit), `tank`, `curve`, `all`. `node test/lab-report.mjs <json>` digests a results file.
 
 ### The gates (`node test/lab-gates.mjs`, about 4 min, exit 1 on failure)
-323 scenarios; `AV_TUNE='{"knob":v}'` tries overrides, `AV_SEED_OFFSET=5000` re-checks on fresh seeds. Current results (v5.2):
+375 scenarios; `AV_TUNE='{"knob":v}'` tries overrides, `AV_SEED_OFFSET=5000` re-checks on fresh seeds. Current results (v5.2):
 
 | # | rule | result |
 |---|---|---|
@@ -309,11 +309,12 @@ Headless, no rendering (`window.__avNoRender`), parallel over all cores (`test/l
 | 9 | no dead weapons | every max weapon ≥ 96 kills/min at 5 min |
 | 10 | evolutions in band at 12 min | none take 0 damage; none under 45% of the median kill rate |
 | 11 | running away is not a strategy | straight-line fleeing: 100% die, in 38% of the time |
+| 12 | the stage ladder climbs | stage III clears 8% (below II); endless IV median 5.5 min, best ~12 min |
 
 The bot is a better dodger than most people (it sees every creature), so a human's clear rates will be lower than these. Tune for feel from playtests, then re-run the gates to make sure no rule broke.
 
 ### Balance changes in v5.2 (from lab data)
-- Enemies: Wreck Drone hp 60→46, dmg 14→11; Reaching Arm hp 45→38, dmg 14→12 (they caused 60–66% of all damage). Deeper pools mix in fodder. Stage II difficulty 1.45→1.2, spawn 1.18→1.08 (it cleared ~10%).
+- Enemies: Wreck Drone hp 60→46, dmg 14→11; Reaching Arm hp 45→38, dmg 14→12 (they caused 60–66% of all damage). Deeper pools mix in fodder. Stage ladder (difficulty / spawn): I 1.0/1.0, II 1.45→1.2/1.08, III 2.0→1.38/1.12, IV 2.8→1.42/1.14. III and IV were walls: every bot died in 2–3.5 min with no evolutions.
 - HP drops 2%→3%. Carapace regen 1→0.6/s.
 - Weapons: Orbital Ring dmg 10/13/17/22 → 12/16/20/24; Coral Spire L1–2 up; Photophore L1–2 up; Voidwater cyclones drift off faster (they dragged the pack onto the hull).
 - Evolutions: Halo Array 8→10 shards, dmg 34; Resonance Collapse cd 2.7, 5 implosions that seek targets; Refraction Lattice 12 lances, cd 2.3; Drone Fleet 5 sentries; Drowning Dark slow 0.35→0.5 (it was the 20-minute kiting crutch).

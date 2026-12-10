@@ -77,7 +77,7 @@ The smoke test also asserts the surface launch (no spawns or weapon fire while a
 
 | command | what it does |
 |---|---|
-| `node test/lab-gates.mjs` | **Balance gates**: 323 headless scenarios (~4 min on 4 cores), 11 pass/fail rules (nothing killed unseen, stage clear rates, no difficulty wall, swarm always coming, evolutions reachable, deeper is harder, no invincible build, no dead weapons, evolutions in band, fleeing is not a strategy). Exit 1 on failure. `AV_TUNE='{"hpZone":0.6}'` tries knob overrides; `AV_SEED_OFFSET=5000` re-checks on fresh seeds. |
+| `node test/lab-gates.mjs` | **Balance gates**: 375 headless scenarios (~5 min on 4 cores), 12 pass/fail checks (nothing killed unseen, stage clear rates, no difficulty wall, swarm always coming, evolutions reachable, deeper is harder, no invincible build, no dead weapons, evolutions in band, fleeing is not a strategy, the stage ladder climbs). Exit 1 on failure. `AV_TUNE='{"hpZone":0.6}'` tries knob overrides; `AV_SEED_OFFSET=5000` re-checks on fresh seeds. |
 | `node test/lab.mjs <suite> [seeds] [--json out]` | Balance lab suites: `organic`, `core`, `singles`, `pairs`, `evos`, `artifacts`, `tank`, `curve`, `all`. Prints a per-group table; writes JSON to `test/lab-out/` (gitignored). `--tune '{...}'` overrides knobs. |
 | `node test/lab-report.mjs <json>` | Digest of a lab results file: organic clear/evolution rates and per-minute curves, singles matrix, strongest/weakest pairs, evolutions table, damage by source, deaths by minute. |
 
