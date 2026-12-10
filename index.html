@@ -108,13 +108,15 @@
   }
 
   /* ===== TITLE SCREEN ===== */
-  #title-screen, #upgrade-screen, #game-over-screen {
+  #title-screen, #upgrade-screen, #game-over-screen, #stage-clear-screen, #options-screen {
     position: absolute; inset: 0; z-index: 20;
     display: flex; flex-direction: column; align-items: center; justify-content: center;
     padding: 24px;
     background: radial-gradient(ellipse at center, rgba(2,5,15,0.85) 0%, rgba(0,0,0,0.97) 100%);
     pointer-events: auto;
   }
+  /* allow tall menus (stage select / options) to scroll on short screens */
+  #title-screen, #stage-clear-screen, #options-screen { overflow-y: auto; }
   #title-screen .title {
     font-family: 'Cinzel', serif;
     font-size: clamp(28px, 8vw, 56px);
@@ -167,6 +169,82 @@
   .btn:active { background: rgba(91, 231, 255, 0.15); transform: scale(0.98); }
   .btn.danger { color: var(--hot); border-color: var(--hot); text-shadow: 0 0 10px rgba(255, 48, 96, 0.4); box-shadow: 0 0 30px rgba(255, 48, 96, 0.15) inset, 0 0 20px rgba(255, 48, 96, 0.2); }
   .btn.danger:active { background: rgba(255, 48, 96, 0.15); }
+  .btn-ghost {
+    margin-top: 12px; color: var(--pale); border-color: var(--dim);
+    box-shadow: none; text-shadow: none; opacity: 0.7; font-size: 12px; padding: 10px 24px;
+  }
+  .btn-ghost:active { background: rgba(168, 227, 255, 0.08); }
+  .btn.disabled { opacity: 0.35; pointer-events: none; filter: grayscale(0.6); }
+
+  /* ===== STAGE SELECT ===== */
+  #stage-select {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    margin-bottom: 28px; max-width: 380px; width: 100%;
+  }
+  .stage-arrow {
+    flex: 0 0 auto;
+    font-family: 'Cinzel', serif; font-size: 28px; line-height: 1;
+    color: var(--cyan); background: rgba(2,5,15,0.6);
+    border: 1px solid rgba(91,231,255,0.35); border-radius: 2px;
+    width: 44px; height: 44px; cursor: pointer;
+    text-shadow: 0 0 10px rgba(91,231,255,0.4);
+  }
+  .stage-arrow:active { background: rgba(91,231,255,0.15); }
+  .stage-arrow.disabled { opacity: 0.2; pointer-events: none; }
+  .stage-info {
+    flex: 1 1 auto; text-align: center;
+    border: 1px solid rgba(91,231,255,0.18); border-radius: 3px;
+    padding: 14px 12px; background: rgba(2,6,16,0.5);
+    min-height: 132px; display: flex; flex-direction: column; justify-content: center; gap: 5px;
+  }
+  .stage-numeral {
+    font-family: 'Cinzel', serif; font-size: 13px; letter-spacing: 0.4em;
+    color: var(--violet); opacity: 0.85;
+  }
+  .stage-name {
+    font-family: 'Cinzel', serif; font-size: 19px; letter-spacing: 0.12em;
+    color: var(--bone); text-shadow: 0 0 18px rgba(91,231,255,0.3);
+  }
+  .stage-flavor {
+    font-family: 'Spectral', serif; font-style: italic; font-size: 12px;
+    line-height: 1.55; color: var(--bone); opacity: 0.5; max-width: 300px; margin: 2px auto 0;
+  }
+  .stage-goal {
+    font-family: 'Share Tech Mono', monospace; font-size: 9px; letter-spacing: 0.22em;
+    color: var(--teal); opacity: 0.8; margin-top: 4px;
+  }
+  .stage-best {
+    font-family: 'Share Tech Mono', monospace; font-size: 9px; letter-spacing: 0.22em;
+    color: var(--magenta); opacity: 0.75;
+  }
+  .stage-locked {
+    font-family: 'Share Tech Mono', monospace; font-size: 10px; letter-spacing: 0.15em;
+    color: var(--hot); opacity: 0.85; margin-top: 6px;
+  }
+  .clear-title { color: var(--warm) !important; text-shadow: 0 0 24px rgba(245,232,192,0.5) !important; }
+
+  /* ===== OPTIONS ===== */
+  #options-list { width: 100%; max-width: 380px; margin-bottom: 24px; }
+  .opt-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 13px 14px; margin-bottom: 8px;
+    border: 1px solid rgba(91,231,255,0.16); border-radius: 3px; background: rgba(2,6,16,0.5);
+  }
+  .opt-label { display: flex; flex-direction: column; gap: 3px; text-align: left; }
+  .opt-name {
+    font-family: 'Cinzel', serif; font-size: 13px; letter-spacing: 0.1em; color: var(--bone);
+  }
+  .opt-desc {
+    font-family: 'Spectral', serif; font-style: italic; font-size: 11px; color: var(--bone); opacity: 0.45;
+  }
+  .opt-control {
+    flex: 0 0 auto; font-family: 'Share Tech Mono', monospace; font-size: 12px; letter-spacing: 0.1em;
+    color: var(--cyan); background: rgba(2,5,15,0.6); border: 1px solid var(--cyan); border-radius: 2px;
+    padding: 9px 14px; min-width: 92px; text-align: center; cursor: pointer;
+    text-shadow: 0 0 8px rgba(91,231,255,0.35);
+  }
+  .opt-control:active { background: rgba(91,231,255,0.15); }
+  .opt-control.off { color: var(--dim); border-color: var(--dim); text-shadow: none; }
 
   .corners { position: absolute; inset: 24px; pointer-events: none; }
   .corners::before, .corners::after {
@@ -380,14 +458,29 @@
   <div class="corners"></div>
   <div class="corners-2"></div>
   <div class="title">ABYSSAL<br>VESSEL</div>
-  <div class="subtitle">DESCENT PROTOCOL · MK VII · v3.16</div>
+  <div class="subtitle">DESCENT PROTOCOL · MK VII · v5.0</div>
   <div class="flavor">
     The trench answers when called.<br>
     Every expedition before this one is silent.<br>
     Pilot the experimental hull. Integrate what you find.<br>
     Descend.
   </div>
+
+  <div id="stage-select">
+    <button class="stage-arrow" id="stage-prev">‹</button>
+    <div class="stage-info">
+      <div class="stage-numeral" id="stage-numeral">I</div>
+      <div class="stage-name" id="stage-name">First Descent</div>
+      <div class="stage-flavor" id="stage-flavor"></div>
+      <div class="stage-goal" id="stage-goal"></div>
+      <div class="stage-best" id="stage-best"></div>
+      <div class="stage-locked hidden" id="stage-locked">◈ SEALED — clear the previous descent to break the seal</div>
+    </div>
+    <button class="stage-arrow" id="stage-next">›</button>
+  </div>
+
   <button class="btn" id="start-btn">DESCEND</button>
+  <button class="btn btn-ghost" id="options-btn">OPTIONS</button>
   <div style="margin-top: 20px; font-family: 'Share Tech Mono', monospace; font-size: 10px; letter-spacing: 0.2em; color: var(--pale); opacity: 0.4; text-align: center;">
     DRAG TO MANEUVER<br>
     SYSTEMS FIRE AUTONOMOUSLY
@@ -430,6 +523,39 @@
     </div>
   </div>
   <button class="btn" id="restart-btn">DESCEND AGAIN</button>
+  <button class="btn btn-ghost" id="go-menu-btn">TO SURFACE</button>
+</div>
+
+<div id="stage-clear-screen" class="hidden">
+  <div class="corners"></div>
+  <div class="corners-2"></div>
+  <div class="go-title clear-title" id="sc-title">DESCENT COMPLETE</div>
+  <div class="go-flavor" id="sc-flavor"></div>
+  <div class="stats-grid">
+    <div class="stat-item">
+      <div class="label">DEPTH REACHED</div>
+      <div class="val" id="sc-depth">0M</div>
+    </div>
+    <div class="stat-item">
+      <div class="label">TIME SURVIVED</div>
+      <div class="val" id="sc-time">0:00</div>
+    </div>
+    <div class="stat-item">
+      <div class="label">KILLS</div>
+      <div class="val" id="sc-kills">0</div>
+    </div>
+  </div>
+  <button class="btn" id="sc-next-btn">DESCEND DEEPER</button>
+  <button class="btn btn-ghost" id="sc-return-btn">TO SURFACE</button>
+</div>
+
+<div id="options-screen" class="hidden">
+  <div class="corners"></div>
+  <div class="corners-2"></div>
+  <div class="upgrade-header">SYSTEMS CONFIG</div>
+  <div class="upgrade-subheader">CALIBRATE THE VESSEL</div>
+  <div id="options-list"></div>
+  <button class="btn" id="options-done-btn">CONFIRM</button>
 </div>
 
 <div id="err-overlay" style="position:absolute;top:0;left:0;right:0;z-index:1000;background:rgba(120,0,20,0.95);color:#fff;font-family:monospace;font-size:11px;padding:8px;white-space:pre-wrap;display:none;pointer-events:auto;max-height:60vh;overflow:auto;border-bottom:2px solid #ff3060;"></div>
@@ -477,7 +603,7 @@
 // tear down the previous instance: cancel its animation loop, clear any
 // leftover error banner, and reset shared state — then start fresh.
 (function freshStart() {
-  try { console.log('ABYSSAL VESSEL v3.16'); } catch (e) {}
+  try { console.log('ABYSSAL VESSEL v5.0'); } catch (e) {}
   // Cancel the previous instance's RAF loop, if any.
   if (window.__avRaf) {
     try { cancelAnimationFrame(window.__avRaf); } catch (e) {}
@@ -581,8 +707,48 @@ const angle = (a, b) => Math.atan2(b.y - a.y, b.x - a.x);
 const lerp = (a, b, t) => a + (b - a) * t;
 
 // =========================================================================
+//  ░░ ADDING CONTENT — read this before extending the game ░░
+//
+//  The game is data-driven: it is built out of plain tables, and almost every
+//  kind of content is "append one entry, change nothing else." validateContent()
+//  (further down) checks each entry at load and the smoke test fails on any
+//  problem, so mistakes surface immediately instead of mid-run.
+//
+//  ADD A WEAPON →  add an entry to WEAPONS { id, name, school, icon, desc,
+//      baseCD, maxLevel, levels:[...perLevel], fire(w,p) }. Use the existing
+//      school or add one to SCHOOLS. Weapons read artifact bonuses from
+//      p.bonus and per-school damage via schoolMult(p, school). For persistent
+//      entities (orbiters/drones/mines/voids) reconcile counts in fire().
+//      Then give it an evolution (below). It becomes a starting-weapon option
+//      automatically.
+//  ADD AN EVOLUTION →  add an evolution weapon to WEAPONS with evolution:true
+//      and maxLevel:1, plus a recipe { from:[a,b], to } to EVOLUTIONS. Both
+//      "from" weapons at max level unlock it; evolving consumes both. Recipes
+//      are 1:1: each pair and each target must be unique (validator enforced).
+//      A weapon may appear in several recipes with different partners.
+//  ADD AN ARTIFACT →  add to ARTIFACTS { id, name, icon, desc, apply(p),
+//      remove(p) }. apply/remove MUST be exact inverses (slots are swappable).
+//      Write into p.bonus so weapons pick it up.
+//  ADD A PASSIVE  →  add to PASSIVES { id, name, desc, max, apply(p,lvl) }.
+//  ADD AN ENEMY   →  add to ENEMIES { name, hp, dmg, speed, radius, color,
+//      glow, xp, behavior, draw(ctx,e) }, then reference it in a zone pool.
+//  ADD A STAGE    →  append to STAGES (see the STAGES header for knobs).
+//  ADD AN OPTION  →  add a row to OPTION_SCHEMA and read OPTIONS.<key> where
+//      it applies (render-time) or in applyOptionsToRun() (per-run).
+//  ADD A SPRITE   →  drop a PNG strip in assets/, add a SPRITES entry
+//      { src, fw, fh, frames, fps, scale, rotate }, then set sprite:'<id>' on
+//      the ENEMIES entry. Renders from the sheet with vector fallback (see the
+//      SPRITES/ASSETS section). Placeholder generator: test/gen-sprites.mjs.
+//
+//  Performance rules that are load-bearing (don't bypass): proximity queries go
+//  through grid.forEachInRadius / nearestEnemy; pushes go through pushEffect /
+//  pushPickup / pushParticle so CAPS hold; timed effects (setTimeout) must
+//  guard `if (G.state !== 'play' || !G.player) return;`.
+// =========================================================================
+
+// =========================================================================
 //  WEAPON DEFINITIONS
-//  Eight schools that combine into evolutions. Each has 5 levels.
+//  Schools that combine into evolutions. Base weapons max at level 4.
 // =========================================================================
 const SCHOOLS = {
   sonar:      { name: 'Sonar',       color: '#5be7ff' },
@@ -596,12 +762,16 @@ const SCHOOLS = {
   orbital:    { name: 'Orbital',     color: '#7be8ff' },
   drone:      { name: 'Drone',       color: '#ffe066' },
   mine:       { name: 'Demolition',  color: '#ff7a3c' },
+  beam:       { name: 'Photophore',  color: '#9fe8ff' },
+  ink:        { name: 'Ink',         color: '#9a7ae0' },
   // evolved
   resonance:  { name: 'Resonance',   color: '#ff5bdf' },
   arc:        { name: 'Arc Furnace', color: '#ff8030' },
   hive:       { name: 'Drone Hive',  color: '#ffafff' },
   reef:       { name: 'Black Reef',  color: '#7340ff' },
   calling:    { name: 'The Calling', color: '#ff5bdf' },
+  refraction: { name: 'Refraction',  color: '#cfeaff' },
+  drowning:   { name: 'The Drowning',color: '#6a46c0' },
 };
 
 const WEAPONS = {
@@ -614,10 +784,10 @@ const WEAPONS = {
     baseCD: 1.6,
     maxLevel: 4,
     levels: [
-      { dmg: 11, radius: 150, knock: 85, bursts: 1, cdMult: 1.0 },
-      { dmg: 16, radius: 175, knock: 100, bursts: 1, cdMult: 0.94 },
-      { dmg: 21, radius: 200, knock: 115, bursts: 1, cdMult: 0.89 },
-      { dmg: 28, radius: 235, knock: 130, bursts: 1, cdMult: 0.84 },
+      { dmg: 15, radius: 150, knock: 85, bursts: 1, cdMult: 1.0 },
+      { dmg: 22, radius: 175, knock: 100, bursts: 1, cdMult: 0.94 },
+      { dmg: 29, radius: 200, knock: 115, bursts: 1, cdMult: 0.89 },
+      { dmg: 39, radius: 235, knock: 130, bursts: 1, cdMult: 0.84 },
     ],
     levelDesc: lvl => [
       `Base wave. ${lvl.dmg} damage, ${lvl.radius}u radius.`,
@@ -716,10 +886,10 @@ const WEAPONS = {
     baseCD: 1.4,
     maxLevel: 4,
     levels: [
-      { dmg: 11, chains: 3, range: 200 },
-      { dmg: 15, chains: 4, range: 230 },
-      { dmg: 19, chains: 5, range: 255 },
-      { dmg: 24, chains: 7, range: 280 },
+      { dmg: 20, chains: 3, range: 200 },
+      { dmg: 27, chains: 4, range: 230 },
+      { dmg: 34, chains: 5, range: 255 },
+      { dmg: 43, chains: 7, range: 280 },
     ],
     levelDesc: lvl => [
       `Jumps to ${lvl.chains} targets. ${lvl.dmg} damage each.`,
@@ -766,10 +936,10 @@ const WEAPONS = {
     baseCD: 1.8,
     maxLevel: 4,
     levels: [
-      { dmg: 7, count: 4, speed: 240 },
-      { dmg: 9, count: 6, speed: 265 },
-      { dmg: 12, count: 9, speed: 290 },
-      { dmg: 16, count: 12, speed: 320 },
+      { dmg: 13, count: 4, speed: 240 },
+      { dmg: 16, count: 6, speed: 265 },
+      { dmg: 22, count: 9, speed: 290 },
+      { dmg: 29, count: 12, speed: 320 },
     ],
     levelDesc: lvl => [
       `Release ${lvl.count} homing parasites.`,
@@ -811,10 +981,10 @@ const WEAPONS = {
     baseCD: 4.0,
     maxLevel: 4,
     levels: [
-      { dmg: 10, count: 1, dur: 10, range: 150, fireCD: 0.55 },
-      { dmg: 13, count: 2, dur: 11, range: 160, fireCD: 0.5 },
-      { dmg: 17, count: 2, dur: 12, range: 175, fireCD: 0.45 },
-      { dmg: 22, count: 3, dur: 14, range: 190, fireCD: 0.4 },
+      { dmg: 7, count: 1, dur: 10, range: 150, fireCD: 0.55 },
+      { dmg: 9, count: 2, dur: 11, range: 160, fireCD: 0.5 },
+      { dmg: 12, count: 2, dur: 12, range: 175, fireCD: 0.45 },
+      { dmg: 16, count: 3, dur: 14, range: 190, fireCD: 0.4 },
     ],
     levelDesc: lvl => [
       `Plant a spire. Lashes for ${lvl.dur}s.`,
@@ -850,10 +1020,10 @@ const WEAPONS = {
     baseCD: 4.5,
     maxLevel: 4,
     levels: [
-      { dmg: 5, dur: 5, pullR: 150, dmgR: 60, count: 1, drift: 70 },
-      { dmg: 7, dur: 5.5, pullR: 170, dmgR: 70, count: 1, drift: 70 },
-      { dmg: 9, dur: 6, pullR: 190, dmgR: 80, count: 2, drift: 65 },
-      { dmg: 12, dur: 6.5, pullR: 215, dmgR: 92, count: 2, drift: 65 },
+      { dmg: 8, dur: 5, pullR: 150, dmgR: 60, count: 1, drift: 70 },
+      { dmg: 11, dur: 5.5, pullR: 170, dmgR: 70, count: 1, drift: 70 },
+      { dmg: 14, dur: 6, pullR: 190, dmgR: 80, count: 2, drift: 65 },
+      { dmg: 18, dur: 6.5, pullR: 215, dmgR: 92, count: 2, drift: 65 },
     ],
     levelDesc: lvl => [
       `A cyclone drifts out for ${lvl.dur}s.`,
@@ -940,10 +1110,10 @@ const WEAPONS = {
     baseCD: 2.2,
     maxLevel: 4,
     levels: [
-      { dmg: 6, radius: 125, ticks: 5, tickRate: 0.14 },
-      { dmg: 8, radius: 145, ticks: 6, tickRate: 0.13 },
-      { dmg: 11, radius: 162, ticks: 7, tickRate: 0.12 },
-      { dmg: 14, radius: 180, ticks: 9, tickRate: 0.11 },
+      { dmg: 4, radius: 125, ticks: 5, tickRate: 0.14 },
+      { dmg: 6, radius: 145, ticks: 6, tickRate: 0.13 },
+      { dmg: 8, radius: 162, ticks: 7, tickRate: 0.12 },
+      { dmg: 10, radius: 180, ticks: 9, tickRate: 0.11 },
     ],
     levelDesc: lvl => [
       `Steam burst, ${lvl.ticks} ticks.`,
@@ -977,10 +1147,10 @@ const WEAPONS = {
     baseCD: 0.5, // short — used to reconcile orbiter count/state
     maxLevel: 4,
     levels: [
-      { dmg: 8, count: 3, radius: 75, speed: 2.4 },
-      { dmg: 11, count: 4, radius: 82, speed: 2.6 },
-      { dmg: 14, count: 5, radius: 90, speed: 2.85 },
-      { dmg: 18, count: 6, radius: 100, speed: 3.1 },
+      { dmg: 10, count: 3, radius: 75, speed: 2.4 },
+      { dmg: 13, count: 4, radius: 82, speed: 2.6 },
+      { dmg: 17, count: 5, radius: 90, speed: 2.85 },
+      { dmg: 22, count: 6, radius: 100, speed: 3.1 },
     ],
     levelDesc: () => [
       `2 orbiting shards.`,
@@ -1066,10 +1236,10 @@ const WEAPONS = {
     baseCD: 2.0,
     maxLevel: 4,
     levels: [
-      { dmg: 38, radius: 100, count: 1, trigger: 42 },
-      { dmg: 50, radius: 112, count: 2, trigger: 44 },
-      { dmg: 63, radius: 128, count: 2, trigger: 47 },
-      { dmg: 78, radius: 145, count: 3, trigger: 50 },
+      { dmg: 21, radius: 100, count: 1, trigger: 42 },
+      { dmg: 28, radius: 112, count: 2, trigger: 44 },
+      { dmg: 35, radius: 128, count: 2, trigger: 47 },
+      { dmg: 43, radius: 145, count: 3, trigger: 50 },
     ],
     levelDesc: lvl => [
       `Drop a mine. ${lvl.dmg} blast damage.`,
@@ -1095,6 +1265,75 @@ const WEAPONS = {
     }
   },
 
+  photophore_lance: {
+    id: 'photophore_lance',
+    name: 'Photophore Lance',
+    school: 'beam',
+    icon: '✦',
+    desc: 'A lance of focused biolight spears everything in a straight line.',
+    baseCD: 1.5,
+    maxLevel: 4,
+    levels: [
+      { dmg: 19, range: 520, width: 22, beams: 1 },
+      { dmg: 24, range: 560, width: 24, beams: 1 },
+      { dmg: 30, range: 600, width: 26, beams: 2 },
+      { dmg: 38, range: 660, width: 30, beams: 2 },
+    ],
+    levelDesc: lvl => [
+      `Pierces everything in a line for ${lvl.dmg}.`,
+      `Longer, brighter lance.`,
+      `Fires ${lvl.beams} lances at the nearest threats.`,
+      `${lvl.beams} long-range lances.`,
+    ],
+    fire(w, p) {
+      const s = this.levels[w.lvl - 1];
+      const dmg = s.dmg * p.stats.damage * schoolMult(p, 'beam');
+      const halfW = s.width * 0.5 * p.bonus.projSize;
+      const used = new Set();
+      for (let b = 0; b < s.beams; b++) {
+        const tgt = nearestEnemy(p, s.range, used);
+        let dir;
+        if (tgt) { used.add(tgt.id); dir = angle(p, tgt); }
+        else dir = p.lastMoveAngle + b * 0.5;
+        castBeam(p.x, p.y, dir, s.range, halfW, dmg, '#9fe8ff');
+      }
+    }
+  },
+
+  ink_plume: {
+    id: 'ink_plume',
+    name: 'Ink Plume',
+    school: 'ink',
+    icon: '≋',
+    desc: 'Vents a cloud of stinging ink that corrodes and bogs down anything inside.',
+    baseCD: 2.6,
+    maxLevel: 4,
+    levels: [
+      { dmg: 5, radius: 95, dur: 3.5, tickRate: 0.40, slow: 0.60 },
+      { dmg: 7, radius: 110, dur: 4.0, tickRate: 0.38, slow: 0.55 },
+      { dmg: 9, radius: 128, dur: 4.5, tickRate: 0.35, slow: 0.50 },
+      { dmg: 12, radius: 148, dur: 5.0, tickRate: 0.32, slow: 0.45 },
+    ],
+    levelDesc: lvl => [
+      `Cloud: ${lvl.dmg}/tick, slows enemies inside.`,
+      `Larger, longer cloud.`,
+      `Wider cloud, stronger slow.`,
+      `Enveloping plume.`,
+    ],
+    fire(w, p) {
+      const s = this.levels[w.lvl - 1];
+      const dmg = s.dmg * p.stats.damage * schoolMult(p, 'ink');
+      pushEffect({
+        type: 'ink', x: p.x, y: p.y,
+        radius: s.radius * p.stats.area * p.bonus.projSize,
+        dmg, tickRate: s.tickRate, tickT: 0,
+        slowMul: s.slow, life: s.dur, age: 0,
+        color: '#9a7ae0', drift: true,
+        vx: rand(-12, 12), vy: rand(-12, 12),
+      });
+    }
+  },
+
   // ====================== EVOLUTIONS ======================
 
   resonance_collapse: {
@@ -1107,7 +1346,7 @@ const WEAPONS = {
     baseCD: 3.2,
     maxLevel: 1,
     levels: [
-      { dmg: 42, radius: 200, knock: 150, implosionDmg: 38, implosionR: 70, implosions: 4, stagger: 0.18 },
+      { dmg: 69, radius: 200, knock: 150, implosionDmg: 63, implosionR: 70, implosions: 4, stagger: 0.18 },
     ],
     levelDesc: () => ['Shockwave into a cascade of implosions.'],
     fire(w, p) {
@@ -1155,7 +1394,7 @@ const WEAPONS = {
     desc: 'Superheated lightning forks endlessly, igniting all it touches.',
     baseCD: 0.85,
     maxLevel: 1,
-    levels: [{ dmg: 65, chains: 18, range: 360, igniteDmg: 14, igniteDur: 3 }],
+    levels: [{ dmg: 44, chains: 8, range: 360, igniteDmg: 9, igniteDur: 3 }],
     levelDesc: () => ['Burns. Chains. Stacks.'],
     fire(w, p) {
       const s = this.levels[0];
@@ -1192,7 +1431,7 @@ const WEAPONS = {
     desc: 'A relentless swarm; every kill hatches more infected drones.',
     baseCD: 1.3,
     maxLevel: 1,
-    levels: [{ dmg: 34, count: 16, speed: 360, hatchChance: 0.5, hatchDmg: 26 }],
+    levels: [{ dmg: 33, count: 16, speed: 360, hatchChance: 0.5, hatchDmg: 26 }],
     levelDesc: () => ['Swarm that begets swarm.'],
     fire(w, p) {
       const s = this.levels[0];
@@ -1223,7 +1462,7 @@ const WEAPONS = {
     desc: 'Eldritch coral overtakes the seabed, dragging in and flaying all.',
     baseCD: 2.6,
     maxLevel: 1,
-    levels: [{ dmg: 40, dur: 20, count: 5, range: 230, fireCD: 0.2, pullStrength: 120 }],
+    levels: [{ dmg: 25, dur: 14, count: 3, range: 230, fireCD: 0.4, pullStrength: 120 }],
     levelDesc: () => ['Living abyssal coral.'],
     fire(w, p) {
       const s = this.levels[0];
@@ -1256,7 +1495,7 @@ const WEAPONS = {
     desc: 'The abyss blooms — short-lived vortexes tear open across the field.',
     baseCD: 2.2,
     maxLevel: 1,
-    levels: [{ dmg: 30, dur: 2.4, pullR: 150, dmgR: 78, count: 4 }],
+    levels: [{ dmg: 42, dur: 2.4, pullR: 150, dmgR: 78, count: 4 }],
     levelDesc: () => ['A bloom of collapsing vortexes.'],
     fire(w, p) {
       const s = this.levels[0];
@@ -1292,7 +1531,7 @@ const WEAPONS = {
     desc: 'A dense, fast double-ring of shards becomes an impenetrable wall.',
     baseCD: 0.5,
     maxLevel: 1,
-    levels: [{ dmg: 40, count: 12, radius: 95, speed: 4.0 }],
+    levels: [{ dmg: 30, count: 8, radius: 95, speed: 4.0 }],
     levelDesc: () => ['Twelve shards, twin rings, lethal contact.'],
     fire(w, p) {
       const s = this.levels[0];
@@ -1317,7 +1556,7 @@ const WEAPONS = {
     desc: 'A full fleet of rapid-fire sentries surrounds and overwhelms.',
     baseCD: 0.5,
     maxLevel: 1,
-    levels: [{ dmg: 38, count: 6, range: 400, fireRate: 0.28, projSpeed: 520 }],
+    levels: [{ dmg: 30, count: 4, range: 400, fireRate: 0.4, projSpeed: 520 }],
     levelDesc: () => ['Six sentries, relentless fire.'],
     fire(w, p) {
       const s = this.levels[0];
@@ -1342,7 +1581,7 @@ const WEAPONS = {
     desc: 'Saturates the area with massive chain-detonating mines.',
     baseCD: 1.4,
     maxLevel: 1,
-    levels: [{ dmg: 130, radius: 175, count: 4, trigger: 60 }],
+    levels: [{ dmg: 55, radius: 175, count: 4, trigger: 60 }],
     levelDesc: () => ['Carpet the seabed in devastation.'],
     fire(w, p) {
       const s = this.levels[0];
@@ -1359,24 +1598,83 @@ const WEAPONS = {
       }
     }
   },
+
+  refraction_lattice: {
+    id: 'refraction_lattice',
+    name: 'Refraction Lattice',
+    school: 'refraction',
+    icon: '❋',
+    evolution: true,
+    desc: 'Light fractures into a radial lattice of lances that sweeps the field.',
+    baseCD: 2.6,
+    maxLevel: 1,
+    levels: [{ dmg: 82, range: 540, width: 28, beams: 9 }],
+    levelDesc: () => ['A turning starburst of piercing light.'],
+    fire(w, p) {
+      const s = this.levels[0];
+      const mult = schoolMult(p, 'beam') * schoolMult(p, 'sonar');
+      const dmg = s.dmg * p.stats.damage * mult;
+      const halfW = s.width * 0.5 * p.bonus.projSize;
+      const base = G.t * 0.6; // slow rotation between casts
+      for (let i = 0; i < s.beams; i++) {
+        const dir = base + (i / s.beams) * Math.PI * 2;
+        castBeam(p.x, p.y, dir, s.range, halfW, dmg, '#cfeaff');
+      }
+    }
+  },
+
+  drowning_dark: {
+    id: 'drowning_dark',
+    name: 'The Drowning Dark',
+    school: 'drowning',
+    icon: '❂',
+    evolution: true,
+    desc: 'A vast, crushing dark that drags everything in and dissolves it.',
+    baseCD: 4.0,
+    maxLevel: 1,
+    levels: [{ dmg: 15, radius: 200, dur: 6.0, tickRate: 0.30, slow: 0.35 }],
+    levelDesc: () => ['An enveloping cloud that slows, pulls, and corrodes.'],
+    fire(w, p) {
+      const s = this.levels[0];
+      const mult = schoolMult(p, 'ink') * schoolMult(p, 'voidwater');
+      const R = s.radius * p.stats.area * p.bonus.projSize;
+      pushEffect({
+        type: 'ink', x: p.x, y: p.y, radius: R,
+        dmg: s.dmg * p.stats.damage * mult,
+        tickRate: s.tickRate, tickT: 0, slowMul: s.slow,
+        life: s.dur, age: 0, color: '#6a46c0', drift: false,
+      });
+      // a slow, gripping vortex underneath, so it drags prey into the dark too
+      if (G.voids.length < CAPS.voids) {
+        G.voids.push({
+          x: p.x, y: p.y, vx: 0, vy: 0,
+          age: 0, life: s.dur,
+          pullR: R * 0.9, dmgR: 0, dmg: 0, tickT: 0,
+          color: '#3a1a6e', vortex: true, evolved: true,
+        });
+      }
+    }
+  },
 };
 
-// Evolution recipes: [baseId, requiredPassiveId or another weapon] -> evolvedId
-// We'll keep it simple: two weapons both at max level → evolution
+// Evolution recipes — DETERMINISTIC 1:1: each unordered weapon pair maps to
+// exactly one evolution, and each evolution has exactly one pair. Both source
+// weapons must be at max level; evolving consumes BOTH. A weapon can still
+// appear in several recipes (with different partners), so it can have more than
+// one *distinct* evolution depending on what you pair it with — but no two
+// recipes share the same pair or the same target. validateContent() enforces
+// this, so adding a recipe later can't reintroduce the old ambiguity.
 const EVOLUTIONS = [
-  { from: ['sonar_pulse', 'pressure_wave'], to: 'resonance_collapse', replaces: 'sonar_pulse' },
-  { from: ['bioelectric_arc', 'thermal_vent'], to: 'arc_furnace', replaces: 'bioelectric_arc' },
-  { from: ['parasite_swarm', 'torpedo_array'], to: 'drone_hive', replaces: 'parasite_swarm' },
-  { from: ['coral_spire', 'voidwater_orb'], to: 'black_reef', replaces: 'coral_spire' },
-  { from: ['sonar_pulse', 'voidwater_orb'], to: 'calling_depth', replaces: 'voidwater_orb' },
-  // new-weapon combos
-  { from: ['orbital_ring', 'coral_spire'], to: 'halo_array', replaces: 'orbital_ring' },
-  { from: ['drone_gun', 'torpedo_array'], to: 'swarm_fleet', replaces: 'drone_gun' },
-  { from: ['prox_mine', 'thermal_vent'], to: 'abyssal_minefield', replaces: 'prox_mine' },
-  // extra combo paths so weapons aren't locked to a single partner
-  { from: ['orbital_ring', 'bioelectric_arc'], to: 'halo_array', replaces: 'orbital_ring' },
-  { from: ['drone_gun', 'parasite_swarm'], to: 'swarm_fleet', replaces: 'drone_gun' },
-  { from: ['prox_mine', 'pressure_wave'], to: 'abyssal_minefield', replaces: 'prox_mine' },
+  { from: ['sonar_pulse', 'pressure_wave'], to: 'resonance_collapse' },
+  { from: ['bioelectric_arc', 'thermal_vent'], to: 'arc_furnace' },
+  { from: ['parasite_swarm', 'torpedo_array'], to: 'drone_hive' },
+  { from: ['coral_spire', 'voidwater_orb'], to: 'black_reef' },
+  { from: ['sonar_pulse', 'voidwater_orb'], to: 'calling_depth' },
+  { from: ['orbital_ring', 'coral_spire'], to: 'halo_array' },
+  { from: ['drone_gun', 'torpedo_array'], to: 'swarm_fleet' },
+  { from: ['prox_mine', 'thermal_vent'], to: 'abyssal_minefield' },
+  { from: ['photophore_lance', 'sonar_pulse'], to: 'refraction_lattice' },
+  { from: ['ink_plume', 'voidwater_orb'], to: 'drowning_dark' },
 ];
 
 // =========================================================================
@@ -1499,6 +1797,18 @@ const ARTIFACTS = {
     apply: (p) => { p.bonus.school.mine = (p.bonus.school.mine || 1) * 1.5; p.bonus.projSize *= 1.15; },
     remove: (p) => { p.bonus.school.mine /= 1.5; p.bonus.projSize /= 1.15; },
   },
+  prism_lens: {
+    id: 'prism_lens', name: 'Photonic Lens', icon: '✦',
+    desc: 'Beam weapons deal +35% damage.',
+    apply: (p) => { p.bonus.school.beam = (p.bonus.school.beam || 1) * 1.35; },
+    remove: (p) => { p.bonus.school.beam /= 1.35; },
+  },
+  ink_gland: {
+    id: 'ink_gland', name: 'Cephalopod Gland', icon: '≋',
+    desc: 'Ink weapons deal +30% damage.',
+    apply: (p) => { p.bonus.school.ink = (p.bonus.school.ink || 1) * 1.30; },
+    remove: (p) => { p.bonus.school.ink /= 1.30; },
+  },
   extra_shard: {
     id: 'extra_shard', name: 'Fractured Prism', icon: '◍',
     desc: '+2 orbital shards.',
@@ -1535,6 +1845,7 @@ const ENEMIES = {
     hp: 8, dmg: 6, speed: 70, radius: 8,
     color: '#5be7ff', glow: 18, xp: 1,
     behavior: 'chase',
+    sprite: 'glassfin', // Phase A demo: animated sprite, falls back to draw() below
     draw(ctx, e) {
       ctx.save();
       ctx.translate(e.x, e.y);
@@ -1552,6 +1863,7 @@ const ENEMIES = {
     hp: 22, dmg: 10, speed: 38, radius: 11,
     color: '#ff9560', glow: 14, xp: 2,
     behavior: 'chase',
+    sprite: 'crab', // Phase A demo: static sprite
     draw(ctx, e) {
       ctx.save(); ctx.translate(e.x, e.y);
       ctx.shadowBlur = 14; ctx.shadowColor = e.color;
@@ -1569,6 +1881,7 @@ const ENEMIES = {
   },
   jelly: {
     name: 'Drift Bell',
+    sprite: 'jelly', // pre-wired; vector until art (SPRITES.jelly.src) is set
     hp: 14, dmg: 8, speed: 50, radius: 12,
     color: '#a8e3ff', glow: 22, xp: 2,
     behavior: 'drift',
@@ -1600,6 +1913,7 @@ const ENEMIES = {
   },
   squid: {
     name: 'Inkmind',
+    sprite: 'squid', // pre-wired; vector until art is set
     hp: 28, dmg: 7, speed: 58, radius: 10,
     color: '#ff5bdf', glow: 20, xp: 3,
     behavior: 'ranged', range: 240, fireCD: 3.2,
@@ -1629,6 +1943,7 @@ const ENEMIES = {
   },
   wreck_drone: {
     name: 'Wreck Drone',
+    sprite: 'wreck_drone', // pre-wired; vector until art is set
     hp: 60, dmg: 14, speed: 60, radius: 13,
     color: '#b8c8d8', glow: 12, xp: 4,
     behavior: 'chase',
@@ -1648,6 +1963,7 @@ const ENEMIES = {
   },
   tentacle: {
     name: 'Reaching Arm',
+    sprite: 'tentacle', // pre-wired; vector until art is set
     hp: 45, dmg: 14, speed: 52, radius: 14,
     color: '#9b6bff', glow: 18, xp: 4,
     behavior: 'chase',
@@ -1674,6 +1990,7 @@ const ENEMIES = {
   },
   eye_cluster: {
     name: 'Witness Cluster',
+    sprite: 'eye_cluster', // pre-wired; vector until art is set
     hp: 35, dmg: 9, speed: 58, radius: 12,
     color: '#ff5bdf', glow: 24, xp: 5,
     behavior: 'chase',
@@ -1699,6 +2016,7 @@ const ENEMIES = {
   },
   small_eye: {
     name: 'Witness',
+    sprite: 'small_eye', // pre-wired; vector until art is set
     hp: 8, dmg: 5, speed: 72, radius: 6,
     color: '#ff5bdf', glow: 16, xp: 1,
     behavior: 'chase',
@@ -1715,6 +2033,7 @@ const ENEMIES = {
   },
   anglerfish: {
     name: 'Lanternjaw',
+    sprite: 'anglerfish', // pre-wired; vector until art is set
     hp: 120, dmg: 18, speed: 72, radius: 18,
     color: '#ffcc40', glow: 30, xp: 8,
     behavior: 'chase',
@@ -1746,6 +2065,7 @@ const ENEMIES = {
   },
   void_maw: {
     name: 'Void Maw',
+    sprite: 'void_maw', // pre-wired; vector until art is set
     hp: 90, dmg: 14, speed: 68, radius: 15,
     color: '#7340ff', glow: 28, xp: 7,
     behavior: 'teleport',
@@ -1788,6 +2108,7 @@ const ENEMIES = {
   },
   leviathan: {
     name: 'Leviathan Mote',
+    sprite: 'leviathan', // pre-wired; vector until art is set
     hp: 200, dmg: 30, speed: 70, radius: 24,
     color: '#ff3060', glow: 36, xp: 14,
     behavior: 'chase', boss: true,
@@ -1814,7 +2135,7 @@ const ENEMIES = {
 //  GAME STATE
 // =========================================================================
 const G = {
-  state: 'title', // 'title', 'play', 'levelup', 'pause', 'over'
+  state: 'title', // 'title' | 'play' | 'levelup' | 'artifact' | 'pause' | 'cleared' | 'over'
   t: 0,
   dt: 0,
   player: null,
@@ -1838,8 +2159,9 @@ const G = {
   bossT: 0,
   chestT: 0,
   zoneIdx: 0,
+  stageIdx: 0,      // active descent (index into STAGES); also the title selection
   enemiesKilled: 0,
-  best: parseInt(localStorage.getItem('av_best') || '0'),
+  best: 0,
 };
 
 // Best score is kept in memory only — browser storage APIs are unsupported
@@ -1928,6 +2250,29 @@ function pushEffect(fx) {
   G.effects[G.effects.length] = fx;
 }
 
+// Push a pickup, but never exceed the cap. This only bites in degenerate cases
+// (e.g. an idle player not collecting anything) but guarantees the array can't
+// grow without bound. To avoid silently eating progression, an XP gem that
+// can't fit folds its value into the oldest XP gem instead of being dropped.
+function pushPickup(pk) {
+  if (G.pickups.length >= CAPS.pickups) {
+    if (pk.type === 'xp') {
+      for (const old of G.pickups) {
+        if (old.type === 'xp') { old.value += pk.value; return; }
+      }
+    }
+    G.pickups.shift();
+  }
+  G.pickups.push(pk);
+}
+
+// Push a particle only if there's room. Particles are purely cosmetic, so when
+// the budget is full we simply skip — never let them push the array over cap.
+function pushParticle(pt) {
+  if (G.particles.length >= CAPS.particles) return;
+  G.particles.push(pt);
+}
+
 const grid = {
   cell: 90,
   map: new Map(),
@@ -1974,6 +2319,24 @@ function nearestEnemy(from, maxR, exclude) {
   return best;
 }
 
+// Hitscan beam: damage every enemy in a straight corridor from (x,y) along dir,
+// out to `range`, within `halfW` of the line. Pierces everything. Grid-limited
+// to the corridor's bounding circle, then a perpendicular-distance test. Pushes
+// a short-lived visual 'beam' effect; damage is applied here, immediately.
+function castBeam(x, y, dir, range, halfW, dmg, color) {
+  const dx = Math.cos(dir), dy = Math.sin(dir);
+  const ex = x + dx * range, ey = y + dy * range;
+  grid.forEachInRadius(x + dx * range / 2, y + dy * range / 2, range / 2 + halfW + 30, e => {
+    if (e.dying) return;
+    const rx = e.x - x, ry = e.y - y;
+    const proj = rx * dx + ry * dy;           // distance along the beam
+    if (proj < 0 || proj > range) return;     // behind the vessel or past the tip
+    const perp = Math.abs(rx * dy - ry * dx); // perpendicular distance to the line
+    if (perp < halfW + e.radius) damageEnemy(e, dmg);
+  });
+  pushEffect({ type: 'beam', x1: x, y1: y, x2: ex, y2: ey, width: halfW * 2, color, life: 0.18, age: 0 });
+}
+
 function damageEnemy(e, dmg) {
   if (e.dying) return;
   e.hp -= dmg;
@@ -1988,9 +2351,10 @@ function damageEnemy(e, dmg) {
 
 function killEnemy(e) {
   e.dying = true;
+  e.deathT = 0; // corpse-linger clock (only matters if the sprite has a death clip)
   G.enemiesKilled++;
   // XP drop
-  G.pickups.push({
+  pushPickup({
     type: 'xp', x: e.x, y: e.y,
     vx: rand(-30, 30), vy: rand(-30, 30),
     value: e.xp, life: 90, age: 0,
@@ -1998,7 +2362,7 @@ function killEnemy(e) {
   });
   // sometimes drop hp
   if (Math.random() < (e.boss ? 1 : 0.02)) {
-    G.pickups.push({
+    pushPickup({
       type: 'hp', x: e.x, y: e.y,
       vx: rand(-20, 20), vy: rand(-20, 20),
       value: e.boss ? 30 : 10, life: 45, age: 0, radius: 6,
@@ -2016,6 +2380,8 @@ function killEnemy(e) {
 function spawnHitParticles(x, y, color, count) {
   // Respect the particle budget. When the array is getting full (lots happening
   // on screen), quietly drop the request so we never tank the frame rate.
+  // Reduced-motion thins particle output for accessibility / low-end devices.
+  if (OPTIONS.reducedMotion) count = Math.ceil(count * 0.4);
   const room = CAPS.particles - G.particles.length;
   if (room <= 0) return;
   if (count > room) count = room;
@@ -2030,7 +2396,10 @@ function spawnHitParticles(x, y, color, count) {
   }
 }
 
-function shake(amt) { G.shake = Math.max(G.shake, amt); }
+function shake(amt) {
+  if (!OPTIONS.screenShake || OPTIONS.reducedMotion) return;
+  G.shake = Math.max(G.shake, amt);
+}
 
 function triggerRetaliation(p) {
   // Auto-blast when hit, on its own cooldown. A big retaliatory shockwave.
@@ -2087,6 +2456,183 @@ const ZONES = [
   { name: 'The Mouth',         maxT: Infinity, pool: { tentacle: 3, eye_cluster: 3, void_maw: 2, anglerfish: 1.5, leviathan: 0.5 }, spawnRate: 0.85 },
 ];
 
+// =========================================================================
+//  STAGES (descents) — the multi-level structure.
+//
+//  A *zone* (above) is a depth band WITHIN a single run (its enemy pool and
+//  theming, advanced by elapsed time). A *stage* is a whole run: it reuses the
+//  shared zone progression but layers on a difficulty envelope and a win
+//  condition. Stage N starts harder than N-1 (higher base difficulty, faster
+//  scaling, more spawn pressure). Survive `clearTime` to clear a stage and
+//  unlock the next; the final stage is endless.
+//
+//  TO ADD A STAGE: append an entry here. Everything (selector UI, unlock
+//  chain, per-stage best, scaling) is driven from this table — nothing else
+//  needs editing. Knobs:
+//    difficulty : master multiplier on enemy HP (and, softened, on damage).
+//    spawnMult  : multiplier on how fast enemies arrive.
+//    hpRamp/dmgRamp : per-second scaling added on top of the per-zone step.
+//    clearTime  : seconds to survive to clear (ignored if endless).
+//    zones      : zone progression to use (defaults to the shared ZONES).
+// =========================================================================
+const STAGES = [
+  {
+    id: 'first_descent', numeral: 'I', name: 'First Descent',
+    flavor: 'The shelf gives way to open dark. Standard hull rating. Begin where every log ends.',
+    difficulty: 1.0, spawnMult: 1.0, hpRamp: 0.0042, dmgRamp: 0.0014,
+    clearTime: 600, endless: false,
+    clearFlavor: 'Ten minutes in the black, and the hull held. The trench noticed.',
+  },
+  {
+    id: 'cold_below', numeral: 'II', name: 'The Cold Below',
+    flavor: 'Colder, faster, hungrier. Whatever lives here learned from the last vessel.',
+    difficulty: 1.45, spawnMult: 1.18, hpRamp: 0.0050, dmgRamp: 0.0016,
+    clearTime: 600, endless: false,
+    clearFlavor: 'The cold could not fold you. Something deeper is listening now.',
+  },
+  {
+    id: 'ruined_deep', numeral: 'III', name: 'The Ruined Deep',
+    flavor: 'Drowned architecture and the things that nest in it. The pressure alone should kill you.',
+    difficulty: 2.0, spawnMult: 1.32, hpRamp: 0.0058, dmgRamp: 0.0018,
+    clearTime: 600, endless: false,
+    clearFlavor: 'You read the ruins and lived. There is only one descent left.',
+  },
+  {
+    id: 'the_mouth', numeral: 'IV', name: 'The Mouth',
+    flavor: 'The bottom of the world has an appetite. There is no clearing this — only how long you last.',
+    difficulty: 2.8, spawnMult: 1.5, hpRamp: 0.0066, dmgRamp: 0.0020,
+    clearTime: Infinity, endless: true,
+    clearFlavor: '',
+  },
+];
+
+// Active-stage helper: always returns a valid stage even if stageIdx drifts.
+function activeStage() {
+  return STAGES[G.stageIdx] || STAGES[0];
+}
+
+// =========================================================================
+//  PERSISTENCE — guarded localStorage.
+//
+//  Unlock progress, per-stage bests and options survive reloads when real
+//  storage is available (e.g. GitHub Pages). The old artifact host had no
+//  storage APIs, so every access is wrapped: on failure we silently fall back
+//  to the in-memory SAVE object and the game plays fine, just without
+//  persistence. Never let storage throw into the game.
+// =========================================================================
+const SAVE_KEY = 'abyssal_vessel_save_v1';
+const SAVE = { unlocked: 0, best: {}, options: {} };
+function loadSave() {
+  try {
+    const raw = window.localStorage && window.localStorage.getItem(SAVE_KEY);
+    if (raw) {
+      const data = JSON.parse(raw);
+      if (data && typeof data === 'object') {
+        SAVE.unlocked = Math.max(0, Math.min(STAGES.length - 1, data.unlocked | 0));
+        SAVE.best = (data.best && typeof data.best === 'object') ? data.best : {};
+        SAVE.options = (data.options && typeof data.options === 'object') ? data.options : {};
+      }
+    }
+  } catch (e) { /* no storage — in-memory only */ }
+}
+function persistSave() {
+  try {
+    if (window.localStorage) window.localStorage.setItem(SAVE_KEY, JSON.stringify(SAVE));
+  } catch (e) { /* no storage — in-memory only */ }
+}
+loadSave();
+
+// =========================================================================
+//  CONTENT VALIDATION
+//
+//  Everything the game is made of lives in plain data tables — SCHOOLS,
+//  WEAPONS, EVOLUTIONS, PASSIVES, ARTIFACTS, ENEMIES, ZONES, STAGES — so
+//  adding content is "append an entry." The cost of that convenience is that a
+//  typo (missing field, wrong school name, evolution pointing at a weapon that
+//  doesn't exist) used to fail silently or crash mid-run.
+//
+//  validateContent() runs once at load and reports such mistakes up front. It
+//  is non-fatal: it logs warnings (and the test harness asserts there are
+//  none) but never throws, so a content bug degrades rather than bricking the
+//  game. Add a check here whenever you add a new required field to a table.
+// =========================================================================
+function validateContent() {
+  const issues = [];
+  const isFn = (f) => typeof f === 'function';
+  const isNum = (n) => typeof n === 'number' && isFinite(n);
+
+  for (const id in SCHOOLS) {
+    const s = SCHOOLS[id];
+    if (!s.name || !s.color) issues.push(`school "${id}" missing name/color`);
+  }
+  for (const id in WEAPONS) {
+    const w = WEAPONS[id];
+    if (!w.name) issues.push(`weapon "${id}" missing name`);
+    if (!w.school || !SCHOOLS[w.school]) issues.push(`weapon "${id}" has unknown school "${w.school}"`);
+    if (!isFn(w.fire)) issues.push(`weapon "${id}" missing fire()`);
+    if (!Array.isArray(w.levels) || w.levels.length < 1) issues.push(`weapon "${id}" missing levels[]`);
+    if (!isNum(w.maxLevel)) issues.push(`weapon "${id}" missing numeric maxLevel`);
+  }
+  const recipeTargets = new Set();
+  const seenPairs = new Set();
+  EVOLUTIONS.forEach((r, i) => {
+    if (!Array.isArray(r.from) || r.from.length !== 2) issues.push(`evolution #${i} needs exactly 2 "from" weapons`);
+    else {
+      r.from.forEach(f => {
+        if (!WEAPONS[f]) issues.push(`evolution #${i} "from" references unknown weapon "${f}"`);
+        else if (WEAPONS[f].evolution) issues.push(`evolution #${i} "from" weapon "${f}" is itself an evolution`);
+      });
+      // Deterministic 1:1: no two recipes may share the same unordered pair.
+      const key = [...r.from].sort().join('+');
+      if (seenPairs.has(key)) issues.push(`evolution #${i} duplicate pair "${key}" (1:1 model: each pair maps to one evolution)`);
+      seenPairs.add(key);
+    }
+    if (!WEAPONS[r.to]) issues.push(`evolution #${i} "to" references unknown weapon "${r.to}"`);
+    else if (!WEAPONS[r.to].evolution) issues.push(`evolution #${i} target "${r.to}" is not flagged evolution:true`);
+    // Deterministic 1:1: no two recipes may share the same target.
+    if (recipeTargets.has(r.to)) issues.push(`evolution #${i} duplicate target "${r.to}" (1:1 model: each evolution has one pair)`);
+    recipeTargets.add(r.to);
+  });
+  for (const id in WEAPONS) {
+    if (WEAPONS[id].evolution && !recipeTargets.has(id)) issues.push(`evolution weapon "${id}" has no recipe in EVOLUTIONS (unreachable)`);
+  }
+  for (const id in PASSIVES) {
+    const p = PASSIVES[id];
+    if (!p.name || !p.desc) issues.push(`passive "${id}" missing name/desc`);
+    if (!isFn(p.apply)) issues.push(`passive "${id}" missing apply()`);
+    if (!isNum(p.max)) issues.push(`passive "${id}" missing numeric max`);
+  }
+  for (const id in ARTIFACTS) {
+    const a = ARTIFACTS[id];
+    if (!a.name || !a.desc || !a.icon) issues.push(`artifact "${id}" missing name/desc/icon`);
+    // Artifacts occupy swappable slots, so they MUST be reversible.
+    if (!isFn(a.apply)) issues.push(`artifact "${id}" missing apply()`);
+    if (!isFn(a.remove)) issues.push(`artifact "${id}" missing remove() (must be reversible)`);
+  }
+  for (const id in ENEMIES) {
+    const e = ENEMIES[id];
+    if (!e.name) issues.push(`enemy "${id}" missing name`);
+    if (!isNum(e.hp) || !isNum(e.dmg) || !isNum(e.speed) || !isNum(e.radius)) issues.push(`enemy "${id}" missing numeric hp/dmg/speed/radius`);
+    if (!e.behavior) issues.push(`enemy "${id}" missing behavior`);
+    if (!isFn(e.draw)) issues.push(`enemy "${id}" missing draw()`);
+  }
+  const stageIds = new Set();
+  STAGES.forEach((st, i) => {
+    if (!st.id) issues.push(`stage #${i} missing id`);
+    else if (stageIds.has(st.id)) issues.push(`stage #${i} duplicate id "${st.id}"`);
+    stageIds.add(st.id);
+    if (!st.numeral || !st.name) issues.push(`stage "${st.id}" missing numeral/name`);
+    if (!isNum(st.difficulty) || !isNum(st.spawnMult) || !isNum(st.hpRamp) || !isNum(st.dmgRamp)) issues.push(`stage "${st.id}" missing numeric difficulty/spawnMult/hpRamp/dmgRamp`);
+    if (!st.endless && !isNum(st.clearTime)) issues.push(`stage "${st.id}" needs numeric clearTime or endless:true`);
+  });
+
+  if (issues.length) {
+    try { console.warn('ABYSSAL VESSEL — content validation found ' + issues.length + ' issue(s):\n  ' + issues.join('\n  ')); } catch (e) {}
+  }
+  return issues;
+}
+const CONTENT_ISSUES = validateContent();
+
 // Enemy types that fire projectiles — capped so they can't flood the screen
 const RANGED_TYPES = { squid: true };
 const RANGED_CAP = 4;
@@ -2103,11 +2649,12 @@ function weightedPick(pool) {
 }
 
 function currentZone() {
+  const zones = activeStage().zones || ZONES;
   let t = G.t;
-  for (let i = 0; i < ZONES.length; i++) {
-    if (t < ZONES[i].maxT) return { z: ZONES[i], idx: i };
+  for (let i = 0; i < zones.length; i++) {
+    if (t < zones[i].maxT) return { z: zones[i], idx: i };
   }
-  return { z: ZONES[ZONES.length - 1], idx: ZONES.length - 1 };
+  return { z: zones[zones.length - 1], idx: zones.length - 1 };
 }
 
 function spawnEnemy() {
@@ -2150,8 +2697,12 @@ function spawnEnemy() {
   const distFromPlayer = Math.sqrt(W * W + H * H) / 2 + 70;
   const x = G.player.x + Math.cos(dir) * distFromPlayer;
   const y = G.player.y + Math.sin(dir) * distFromPlayer;
-  const scaleHp = 1 + idx * 0.45 + G.t * 0.0042;
-  const scaleDmg = 1 + idx * 0.13 + G.t * 0.0014;
+  // Stage-aware scaling: the per-zone step + per-second ramp, then the stage's
+  // difficulty envelope. Damage scales more gently than HP so deeper stages get
+  // spongier and more crowded without one-shotting the player.
+  const st = activeStage();
+  const scaleHp = (1 + idx * 0.45 + G.t * st.hpRamp) * st.difficulty;
+  const scaleDmg = (1 + idx * 0.13 + G.t * st.dmgRamp) * (1 + (st.difficulty - 1) * 0.5);
   const e = {
     id: G.nextEnemyId++, type,
     x, y, vx: 0, vy: 0, angle: 0,
@@ -2174,11 +2725,15 @@ function spawnEnemy() {
   G.enemies.push(e);
 }
 
+// Spawn an enemy at a position (used by splits and bosses). Respects the enemy
+// cap so death-splits (e.g. Witness Cluster) can't push the array over its
+// bound during a screen-filling swarm. Returns the new enemy, or null if full.
 function spawnEnemyAt(type, x, y) {
+  if (G.enemies.length >= CAPS.enemies) return null;
   const def = ENEMIES[type];
   const idx = G.zoneIdx;
   const scaleHp = 1 + idx * 0.3;
-  G.enemies.push({
+  const e = {
     id: G.nextEnemyId++, type,
     x, y, vx: 0, vy: 0, angle: 0,
     hp: def.hp * scaleHp, maxHp: def.hp * scaleHp,
@@ -2192,7 +2747,9 @@ function spawnEnemyAt(type, x, y) {
     teleportCD: def.teleportCD || 0,
     pullVx: 0, pullVy: 0,
     ignite: null,
-  });
+  };
+  G.enemies.push(e);
+  return e;
 }
 
 function spawnBoss() {
@@ -2201,9 +2758,8 @@ function spawnBoss() {
   const type = idx >= 4 ? 'leviathan' : (idx >= 3 ? 'leviathan' : 'anglerfish');
   const dir = rand(0, Math.PI * 2);
   const d = Math.sqrt(W * W + H * H) / 2 + 90;
-  spawnEnemyAt(type, G.player.x + Math.cos(dir) * d, G.player.y + Math.sin(dir) * d);
-  // mark as boss
-  const e = G.enemies[G.enemies.length - 1];
+  const e = spawnEnemyAt(type, G.player.x + Math.cos(dir) * d, G.player.y + Math.sin(dir) * d);
+  if (!e) return; // at cap — skip this boss spawn
   e.boss = true;
   e.hp *= 1.5; e.maxHp = e.hp;
 }
@@ -2263,7 +2819,7 @@ function updatePlayer(dt) {
 function updateEnemies(dt) {
   const p = G.player;
   for (const e of G.enemies) {
-    if (e.dying) continue;
+    if (e.dying) { e.deathT = (e.deathT || 0) + dt; continue; } // inert corpse; play out death clip
     if (e.flashT > 0) e.flashT -= dt; e.flash = e.flashT > 0;
     if (e.ignite) {
       e.ignite.t += dt;
@@ -2317,6 +2873,10 @@ function updateEnemies(dt) {
         e.fireT = 0;
       }
     }
+
+    // ink slow — drifting ink bogs an enemy's own swimming down (external
+    // forces like void pull are applied after, so the dark still drags them in).
+    if (e.slowT > 0) { e.slowT -= dt; mvx *= e.slowMul; mvy *= e.slowMul; }
 
     // void pull — additive and ESCAPABLE. Pull is weak at the edge of the
     // radius and only strong very near the center, so fast enemies and those at
@@ -2372,8 +2932,9 @@ function updateEnemies(dt) {
     }
   }
 
-  // remove dead/dying
-  G.enemies = G.enemies.filter(e => !e.dying);
+  // remove dead/dying — corpses with a death clip linger until it finishes,
+  // then are culled; leashed/no-death-clip types are removed immediately.
+  G.enemies = G.enemies.filter(e => !e.dying || (!e.leashed && (e.deathT || 0) < spriteDeathDur(e.type)));
 }
 
 function updateProjectiles(dt) {
@@ -2524,11 +3085,37 @@ function updateEffects(dt) {
         for (let i = 0; i < 4; i++) {
           const a = rand(0, Math.PI * 2);
           const r = rand(fx.radius * 0.5, fx.radius);
-          G.particles.push({
+          pushParticle({
             x: fx.x + Math.cos(a) * r,
             y: fx.y + Math.sin(a) * r,
             vx: Math.cos(a) * 30, vy: Math.sin(a) * 30 - 20,
             life: 0.8, age: 0, color: fx.color, size: rand(3, 6), glowing: true,
+          });
+        }
+      }
+    } else if (fx.type === 'ink') {
+      // Drifting ink cloud: every enemy inside is slowed (refreshed each frame)
+      // and takes damage on the tick. Movement-control archetype.
+      if (fx.drift) { fx.x += fx.vx * dt; fx.y += fx.vy * dt; }
+      fx.tickT += dt;
+      const doTick = fx.tickT > fx.tickRate;
+      if (doTick) fx.tickT = 0;
+      grid.forEachInRadius(fx.x, fx.y, fx.radius, e => {
+        if (e.dying) return;
+        const d = Math.hypot(e.x - fx.x, e.y - fx.y);
+        if (d < fx.radius) {
+          e.slowT = Math.max(e.slowT || 0, 0.3);
+          e.slowMul = fx.slowMul;
+          if (doTick) damageEnemy(e, fx.dmg);
+        }
+      });
+      if (doTick) {
+        for (let i = 0; i < 3; i++) {
+          const a = rand(0, Math.PI * 2), r = rand(0, fx.radius);
+          pushParticle({
+            x: fx.x + Math.cos(a) * r, y: fx.y + Math.sin(a) * r,
+            vx: rand(-8, 8), vy: rand(-8, 8),
+            life: rand(0.6, 1.2), age: 0, color: fx.color, size: rand(2, 5),
           });
         }
       }
@@ -2609,10 +3196,17 @@ function updateDeployables(dt) {
     }
   }
 
-  // Drones — trail the player, fire at nearest enemy in range on a timer.
-  for (const d of G.drones) {
-    const tx = p.x + Math.cos(d.offAng + G.t * 0.8) * 52;
-    const ty = p.y + Math.sin(d.offAng + G.t * 0.8) * 52;
+  // Drones — orbit the player, fire at nearest enemy in range on a timer. Like
+  // the orbiters, each drone's angle is derived from its index + a shared
+  // rotation phase every frame, so they stay perfectly equidistant no matter
+  // how the count changes (level-ups / artifacts). They lerp to the new slot,
+  // so a count change reshuffles the ring smoothly instead of snapping.
+  const droneN = G.drones.length;
+  for (let i = 0; i < droneN; i++) {
+    const d = G.drones[i];
+    const ang = G.t * 0.8 + (i / droneN) * Math.PI * 2;
+    const tx = p.x + Math.cos(ang) * 52;
+    const ty = p.y + Math.sin(ang) * 52;
     d.x = lerp(d.x, tx, dt * 6);
     d.y = lerp(d.y, ty, dt * 6);
     d.fireT -= dt;
@@ -2783,7 +3377,7 @@ function ambientParticles(dt) {
   if (Math.random() < dt * 8) {
     const a = rand(0, Math.PI * 2);
     const r = rand(W / 2, W / 2 + 50);
-    G.particles.push({
+    pushParticle({
       x: G.player.x + Math.cos(a) * r,
       y: G.player.y + Math.sin(a) * r,
       vx: rand(-10, 10), vy: rand(-30, -5),
@@ -2815,6 +3409,126 @@ function lerpDepth(keys, t) {
     }
   }
   return keys[keys.length - 1].slice(1);
+}
+
+// =========================================================================
+//  SPRITES / ASSETS  (Phase A — optional sprite layer over the vector renderer)
+//
+//  The game renders procedurally (vector + glow) by default. This layer lets
+//  any entity render from a sprite sheet instead, ONE type at a time, with
+//  automatic fallback to its vector draw() if the art isn't present/loaded.
+//  So sprites can be rolled in incrementally with zero risk to what works.
+//
+//  Sheets are horizontal strips of `frames` cells (frame N at x = N*fw).
+//  Assets live in assets/ (served as files; works on GitHub Pages / a server).
+//  Loading is async and fully guarded: if Image isn't available (headless) or
+//  a file fails to load, drawSprite() returns false and the vector draw runs.
+//
+//  TO ADD A SPRITE: drop a PNG strip in assets/, add an entry to SPRITES, then
+//  set `sprite: '<id>'` on the ENEMIES entry (or call drawSprite directly).
+//
+//  ANIMATION STATES (optional): a sprite can declare `anims`, where the sheet
+//  is a GRID — each clip is a ROW (y = row*fh) of `frames` cells. State is
+//  chosen per-entity from its flags every frame: death (e.dying) > hit
+//  (e.flashT>0) > move (moving) > idle. Non-looping clips (loop:false) hold
+//  their last frame. A type with a `death` clip lingers as an inert corpse for
+//  exactly that clip's length (it's already non-colliding once dying); types
+//  with no death clip are removed immediately, as before. Sprites with no
+//  `anims` use the legacy single-row strip (time-cycled, see below).
+// =========================================================================
+const SPRITES = {
+  // id: { src, fw, fh, scale, rotate, + EITHER frames/fps (single strip)
+  //       OR anims:{ name:{ row, frames, fps, loop } } (grid of clips) }
+  glassfin: {
+    src: 'assets/glassfin.png', fw: 24, fh: 24, scale: 1.5, rotate: true,
+    anims: {
+      idle:  { row: 0, frames: 4, fps: 5 },
+      move:  { row: 1, frames: 4, fps: 10 },
+      hit:   { row: 2, frames: 2, fps: 14, loop: false },
+      death: { row: 3, frames: 4, fps: 12, loop: false },
+    },
+  },
+  crab:   { src: 'assets/crab.png',   fw: 28, fh: 28, frames: 1, fps: 1, scale: 1.5, rotate: false },
+  vessel: { src: 'assets/vessel.png', fw: 28, fh: 28, frames: 1, fps: 1, scale: 1.2, rotate: true },
+
+  // PENDING — every other enemy is pre-wired (ENEMIES[*].sprite) with a
+  // descriptor already sized to its hitbox (grid by size tier, scale ≈
+  // 4·radius/fw). `src:''` means "no art yet" → loadSprite skips it → the
+  // entity stays on its vector draw(). ONE-LINE DROP-IN: author the PNG to the
+  // listed grid (static is fine; see assets/README for multi-state sheets),
+  // then set `src` (and bump frames/fps or add `anims` if animated).
+  jelly:       { src: '', fw: 28, fh: 28, frames: 1, fps: 1, scale: 1.7, rotate: false }, // Drift Bell r12
+  squid:       { src: '', fw: 28, fh: 28, frames: 1, fps: 1, scale: 1.4, rotate: false }, // Inkmind r10
+  wreck_drone: { src: '', fw: 28, fh: 28, frames: 1, fps: 1, scale: 1.8, rotate: false }, // Wreck Drone r13
+  tentacle:    { src: '', fw: 28, fh: 28, frames: 1, fps: 1, scale: 2.0, rotate: false }, // Reaching Arm r14
+  eye_cluster: { src: '', fw: 28, fh: 28, frames: 1, fps: 1, scale: 1.7, rotate: false }, // Witness Cluster r12
+  small_eye:   { src: '', fw: 24, fh: 24, frames: 1, fps: 1, scale: 1.0, rotate: false }, // Witness r6
+  anglerfish:  { src: '', fw: 32, fh: 32, frames: 1, fps: 1, scale: 2.2, rotate: true  }, // Lanternjaw r18 (faces movement)
+  void_maw:    { src: '', fw: 32, fh: 32, frames: 1, fps: 1, scale: 1.9, rotate: false }, // Void Maw r15
+  leviathan:   { src: '', fw: 40, fh: 40, frames: 1, fps: 1, scale: 2.4, rotate: false }, // Leviathan Mote r24 (boss)
+};
+const _spriteCache = {};
+function loadSprite(id) {
+  if (_spriteCache[id]) return;
+  const def = SPRITES[id];
+  if (!def || !def.src) return; // no def, or a pending entry (no art yet) → vector fallback
+  const entry = { def, img: null, ready: false };
+  _spriteCache[id] = entry;
+  try {
+    if (typeof Image === 'undefined') return; // headless / no DOM image support → vector fallback
+    const img = new Image();
+    img.onload = () => { entry.ready = true; };
+    img.onerror = () => { /* missing art → keep vector fallback */ };
+    img.src = def.src;
+    entry.img = img;
+  } catch (e) { /* fallback to vector */ }
+}
+function loadAllSprites() { for (const id in SPRITES) loadSprite(id); }
+loadAllSprites();
+
+// Pick the animation clip name for entity `e` from its flags (highest first).
+function pickAnim(anims, e) {
+  if (anims.death && e.dying) return 'death';
+  if (anims.hit && e.flashT > 0) return 'hit';
+  if (anims.move && (Math.abs(e.vx || 0) + Math.abs(e.vy || 0)) > 4) return 'move';
+  return anims.idle ? 'idle' : Object.keys(anims)[0];
+}
+
+// Corpse-linger time for a type: the death clip length, or 0 if none loaded
+// (0 ⇒ removed immediately, preserving the original lifecycle).
+function spriteDeathDur(type) {
+  const id = ENEMIES[type] && ENEMIES[type].sprite;
+  const c = id && _spriteCache[id];
+  const dd = c && c.ready && c.def.anims && c.def.anims.death;
+  return dd ? dd.frames / (dd.fps || 8) : 0;
+}
+
+// Draw sprite `id` for entity `e` centered at (e.x,e.y), rotated to `rot`.
+// Returns true if it drew, false if not ready (caller falls back to vector).
+function drawSprite(ctx, id, e, rot) {
+  const c = _spriteCache[id];
+  if (!c || !c.ready || !c.img) return false;
+  const d = c.def;
+  let col = 0, row = 0;
+  if (d.anims) {
+    const name = pickAnim(d.anims, e);
+    const clip = d.anims[name];
+    if (!e._sa || e._sa.name !== name) e._sa = { name, t: 0 }; // restart on state change
+    e._sa.t += G.dt;
+    col = Math.floor(e._sa.t * (clip.fps || 8));
+    col = clip.loop === false ? Math.min(col, clip.frames - 1) : col % clip.frames;
+    row = clip.row || 0;
+  } else {
+    col = d.frames > 1 ? Math.floor(G.t * d.fps + (e.id || 0)) % d.frames : 0;
+  }
+  const dw = d.fw * (d.scale || 1), dh = d.fh * (d.scale || 1);
+  ctx.save();
+  ctx.translate(e.x, e.y);
+  if (d.rotate && rot) ctx.rotate(rot);
+  ctx.imageSmoothingEnabled = false; // crisp pixels
+  ctx.drawImage(c.img, col * d.fw, row * d.fh, d.fw, d.fh, -dw / 2, -dh / 2, dw, dh);
+  ctx.restore();
+  return true;
 }
 
 // =========================================================================
@@ -3109,8 +3823,10 @@ function render() {
   const viewT = G.cam.y - H / 2 - 40, viewB = G.cam.y + H / 2 + 40;
   for (const e of G.enemies) {
     if (e.x < viewL || e.x > viewR || e.y < viewT || e.y > viewB) continue; // off-screen, skip draw
-    if (ENEMIES[e.type].draw) {
-      ENEMIES[e.type].draw(ctx, e);
+    // Sprite if this type has one loaded; otherwise the vector draw().
+    const sid = ENEMIES[e.type].sprite;
+    if (!(sid && drawSprite(ctx, sid, e, e.angle))) {
+      if (ENEMIES[e.type].draw) ENEMIES[e.type].draw(ctx, e);
     }
     // ignite indicator
     if (e.ignite) {
@@ -3251,6 +3967,33 @@ function render() {
       ctx.shadowBlur = 30; ctx.shadowColor = fx.color;
       ctx.beginPath(); ctx.arc(0, 0, fx.radius, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
+    } else if (fx.type === 'beam') {
+      // bright lance: a wide soft glow with a thin hot core, fading fast
+      ctx.save();
+      const alpha = 1 - fx.age / fx.life;
+      ctx.lineCap = 'round';
+      ctx.shadowBlur = 24; ctx.shadowColor = fx.color;
+      ctx.strokeStyle = fx.color;
+      ctx.globalAlpha = alpha * 0.35;
+      ctx.lineWidth = fx.width;
+      ctx.beginPath(); ctx.moveTo(fx.x1, fx.y1); ctx.lineTo(fx.x2, fx.y2); ctx.stroke();
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = Math.max(2, fx.width * 0.28);
+      ctx.strokeStyle = '#ffffff';
+      ctx.beginPath(); ctx.moveTo(fx.x1, fx.y1); ctx.lineTo(fx.x2, fx.y2); ctx.stroke();
+      ctx.restore();
+    } else if (fx.type === 'ink') {
+      // soft inky blob: layered translucent fills, denser at the core
+      ctx.save();
+      ctx.translate(fx.x, fx.y);
+      const fade = Math.min(1, (fx.life - fx.age) / 0.6) * Math.min(1, fx.age / 0.3);
+      ctx.shadowBlur = 24; ctx.shadowColor = fx.color;
+      ctx.fillStyle = fx.color;
+      ctx.globalAlpha = 0.16 * fade;
+      ctx.beginPath(); ctx.arc(0, 0, fx.radius, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.22 * fade;
+      ctx.beginPath(); ctx.arc(0, 0, fx.radius * 0.6, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
     }
   }
 
@@ -3280,10 +4023,10 @@ function render() {
     ctx.restore();
   }
 
-  // damage bursts (numbers)
+  // damage bursts (numbers) — can be turned off in options
   ctx.font = "bold 12px 'Share Tech Mono', monospace";
   ctx.textAlign = 'center';
-  for (const b of G.bursts) {
+  if (OPTIONS.damageNumbers) for (const b of G.bursts) {
     const alpha = 1 - b.age / b.life;
     ctx.fillStyle = b.color;
     ctx.globalAlpha = alpha;
@@ -3328,7 +4071,7 @@ function render() {
   // Vehicle glow — flat clear zone so the player actually sees nearby enemies.
   // Uses a custom gradient: full clear from center to 65% of radius, soft edge beyond.
   // This means enemies within ~105px are fully visible in pitch black.
-  const vehicleGlow = 200 * p.stats.light;
+  const vehicleGlow = 200 * p.stats.light * OPTIONS.lightIntensity;
   const shipGrad = lightCtx.createRadialGradient(screenPx, screenPy, 0, screenPx, screenPy, vehicleGlow);
   shipGrad.addColorStop(0,    'rgba(255,255,255,1)');
   shipGrad.addColorStop(0.65, 'rgba(255,255,255,1)'); // flat full-clear inner zone (~105px)
@@ -3337,7 +4080,7 @@ function render() {
   lightCtx.beginPath(); lightCtx.arc(screenPx, screenPy, vehicleGlow, 0, Math.PI * 2); lightCtx.fill();
 
   // Depth extension — extra range near the surface, fades to 0 by abyss
-  const depthExt = Math.max(0, (95 - darkness * 94) * p.stats.light);
+  const depthExt = Math.max(0, (95 - darkness * 94) * p.stats.light * OPTIONS.lightIntensity);
   if (depthExt > 5) addLight(screenPx, screenPy, depthExt, 0.88);
 
   // XP gems — bioluminescent spheres; clusters illuminate the water
@@ -3495,18 +4238,24 @@ function drawPlayer(ctx, p) {
   const flash = p.flashT > 0;
   const flicker = (Math.sin(G.t * 60) > 0.5) && p.invuln > 0;
   if (flicker) return;
+  // outer light glow — symmetric, so it's drawn unrotated in world space
   ctx.save();
   ctx.translate(p.x, p.y);
-  ctx.rotate(p.lastMoveAngle);
-
-  // outer light glow
-  const lightR = 220 * p.stats.light;
+  const lightR = 220 * p.stats.light * OPTIONS.lightIntensity;
   const lightGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, lightR);
   lightGrad.addColorStop(0, 'rgba(255, 245, 210, 0.18)');
   lightGrad.addColorStop(0.5, 'rgba(91, 231, 255, 0.05)');
   lightGrad.addColorStop(1, 'rgba(91, 231, 255, 0)');
   ctx.fillStyle = lightGrad;
   ctx.beginPath(); ctx.arc(0, 0, lightR, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // body — sprite if available, else the vector vessel below
+  if (drawSprite(ctx, 'vessel', p, p.lastMoveAngle)) return;
+
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(p.lastMoveAngle);
 
   // submarine vessel
   ctx.shadowBlur = 16; ctx.shadowColor = '#5be7ff';
@@ -3984,6 +4733,36 @@ document.addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
 // =========================================================================
 //  GAME FLOW
 // =========================================================================
+// Player-facing options (persisted in SAVE.options). Defaults here; the
+// options screen (below) edits them and applyOptions* wires them into the game.
+const OPTIONS = Object.assign({
+  screenShake: true,    // camera shake on hits / impacts
+  damageNumbers: true,  // floating damage numbers
+  lightIntensity: 1,    // flashlight / darkness brightness (0.6 .. 1.4)
+  reducedMotion: false, // fewer particles, no shake (accessibility / low-end)
+  startWeapon: 'sonar_pulse', // which weapon the vessel launches with
+}, SAVE.options || {});
+// Applied per-run at startGame (gameplay-affecting options). Render-affecting
+// options are read live from OPTIONS where they're used.
+function applyOptionsToRun() {
+  if (G.player && OPTIONS.startWeapon && WEAPONS[OPTIONS.startWeapon]) {
+    G.player.weapons = [{ id: OPTIONS.startWeapon, lvl: 1, cd: 0 }];
+  }
+}
+
+// Small helpers shared by the flow screens.
+function fmtTime(t) {
+  const m = Math.floor(t / 60), s = Math.floor(t % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+const SCREEN_IDS = ['title-screen', 'game-over-screen', 'upgrade-screen', 'artifact-screen', 'stage-clear-screen', 'options-screen'];
+function hideAllScreens() {
+  for (const id of SCREEN_IDS) {
+    const el = document.getElementById(id);
+    if (el) el.classList.add('hidden');
+  }
+}
+
 function startGame() {
   G.state = 'play';
   G.t = 0;
@@ -4009,27 +4788,28 @@ function startGame() {
   G._lastOfferedKeys = [];
   G.zoneIdx = 0;
   G.zoneFlashT = 1.5;
+  // Carry the active stage's stored best into the in-run display value.
+  G.best = SAVE.best[activeStage().id] || 0;
   G.player = makePlayer();
-  document.getElementById('title-screen').classList.add('hidden');
-  document.getElementById('game-over-screen').classList.add('hidden');
-  document.getElementById('upgrade-screen').classList.add('hidden');
-  const artScreen = document.getElementById('artifact-screen');
-  if (artScreen) artScreen.classList.add('hidden');
+  applyOptionsToRun();
+  hideAllScreens();
   document.getElementById('hud').classList.remove('hidden');
   updateHUD();
+}
+
+// Record a depth result for the active stage, persisting if it's a new best.
+function recordBest(depth) {
+  const id = activeStage().id;
+  if (depth > (SAVE.best[id] || 0)) { SAVE.best[id] = depth; persistSave(); }
+  G.best = SAVE.best[id] || 0;
 }
 
 function gameOver() {
   G.state = 'over';
   const depth = Math.floor(G.t * 12);
-  if (depth > G.best) {
-    G.best = depth;
-    localStorage.setItem('av_best', G.best);
-  }
+  recordBest(depth);
   document.getElementById('go-depth').textContent = depth + 'M';
-  const mins = Math.floor(G.t / 60);
-  const secs = Math.floor(G.t % 60);
-  document.getElementById('go-time').textContent = `${mins}:${secs.toString().padStart(2, '0')}`;
+  document.getElementById('go-time').textContent = fmtTime(G.t);
   document.getElementById('go-kills').textContent = G.enemiesKilled;
   document.getElementById('go-best').textContent = G.best + 'M';
   // flavor by zone
@@ -4047,17 +4827,181 @@ function gameOver() {
   }, 600);
 }
 
+// Win: survived the stage's clear time. Bank the result, unlock the next
+// descent, and present the stage-clear screen (continue deeper / surface).
+function stageClear() {
+  G.state = 'cleared';
+  const depth = Math.floor(G.t * 12);
+  recordBest(depth);
+  const st = activeStage();
+  const hasNext = G.stageIdx + 1 < STAGES.length;
+  if (hasNext && SAVE.unlocked < G.stageIdx + 1) {
+    SAVE.unlocked = G.stageIdx + 1;
+    persistSave();
+  }
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('sc-title', 'DESCENT ' + st.numeral + ' COMPLETE');
+  set('sc-flavor', st.clearFlavor || 'The descent holds.');
+  set('sc-depth', depth + 'M');
+  set('sc-time', fmtTime(G.t));
+  set('sc-kills', G.enemiesKilled);
+  const nextBtn = document.getElementById('sc-next-btn');
+  if (nextBtn) {
+    if (hasNext) {
+      nextBtn.classList.remove('hidden');
+      nextBtn.textContent = 'DESCEND TO ' + STAGES[G.stageIdx + 1].name.toUpperCase();
+    } else {
+      nextBtn.classList.add('hidden');
+    }
+  }
+  setTimeout(() => {
+    document.getElementById('hud').classList.add('hidden');
+    document.getElementById('stage-clear-screen').classList.remove('hidden');
+  }, 600);
+}
+
 function safeStart() {
   try { startGame(); }
   catch (e) {
     if (window.__showErr) window.__showErr('startGame: ' + e.message + '\n' + (e.stack || ''));
   }
 }
-document.getElementById('start-btn').addEventListener('click', safeStart);
+
+// ---- Stage selector (title screen) ----
+function renderStageSelect() {
+  const st = STAGES[G.stageIdx] || STAGES[0];
+  const locked = G.stageIdx > SAVE.unlocked;
+  const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+  set('stage-numeral', st.numeral);
+  set('stage-name', st.name);
+  set('stage-flavor', st.flavor);
+  const best = SAVE.best[st.id] || 0;
+  set('stage-best', best ? 'BEST DESCENT · ' + best + 'M' : 'BEST DESCENT · —');
+  set('stage-goal', st.endless ? 'GOAL · SURVIVE · ENDLESS' : 'GOAL · SURVIVE ' + Math.round(st.clearTime / 60) + ' MIN');
+  const lockEl = document.getElementById('stage-locked');
+  if (lockEl) lockEl.classList.toggle('hidden', !locked);
+  const startBtn = document.getElementById('start-btn');
+  if (startBtn) {
+    startBtn.classList.toggle('disabled', locked);
+    startBtn.textContent = locked ? 'SEALED' : 'DESCEND';
+  }
+  const prev = document.getElementById('stage-prev');
+  const next = document.getElementById('stage-next');
+  if (prev) prev.classList.toggle('disabled', G.stageIdx <= 0);
+  if (next) next.classList.toggle('disabled', G.stageIdx >= STAGES.length - 1);
+}
+function selectStage(delta) {
+  G.stageIdx = Math.max(0, Math.min(STAGES.length - 1, G.stageIdx + delta));
+  renderStageSelect();
+}
+
+function descendPressed() {
+  if (G.stageIdx > SAVE.unlocked) return; // locked
+  safeStart();
+}
+
+// ---- Options screen ----
+// Declarative schema: each row is either a toggle or a cycle of values. This
+// keeps adding a new option to a single entry here + reading OPTIONS where it
+// matters. Mirrors the data-driven approach used for weapons/stages.
+function baseWeaponChoices() {
+  return Object.keys(WEAPONS).filter(id => !WEAPONS[id].evolution);
+}
+const OPTION_SCHEMA = [
+  { key: 'screenShake', name: 'Screen Shake', desc: 'Camera kick on impacts.', type: 'toggle' },
+  { key: 'damageNumbers', name: 'Damage Numbers', desc: 'Floating hit values.', type: 'toggle' },
+  { key: 'reducedMotion', name: 'Reduced Motion', desc: 'Fewer particles, no shake.', type: 'toggle' },
+  {
+    key: 'lightIntensity', name: 'Beam Intensity', desc: 'Flashlight / darkness brightness.', type: 'cycle',
+    values: [0.7, 1, 1.3], labels: ['DIM', 'NORMAL', 'BRIGHT'],
+  },
+  {
+    key: 'startWeapon', name: 'Starting System', desc: 'Weapon the vessel launches with.', type: 'cycle',
+    get values() { return baseWeaponChoices(); },
+    label: (v) => (WEAPONS[v] ? WEAPONS[v].name : v).toUpperCase(),
+  },
+];
+function optionControlText(o) {
+  const v = OPTIONS[o.key];
+  if (o.type === 'toggle') return v ? 'ON' : 'OFF';
+  const values = o.values;
+  const idx = Math.max(0, values.indexOf(v));
+  if (o.labels) return o.labels[idx] || String(v);
+  if (o.label) return o.label(values[idx]);
+  return String(v);
+}
+function renderOptions() {
+  const list = document.getElementById('options-list');
+  if (!list) return;
+  list.innerHTML = '';
+  for (const o of OPTION_SCHEMA) {
+    const row = document.createElement('div');
+    row.className = 'opt-row';
+    const isOff = o.type === 'toggle' && !OPTIONS[o.key];
+    row.innerHTML = `
+      <div class="opt-label">
+        <div class="opt-name">${o.name}</div>
+        <div class="opt-desc">${o.desc}</div>
+      </div>
+      <div class="opt-control${isOff ? ' off' : ''}">${optionControlText(o)}</div>`;
+    const ctrl = row.children[1];
+    const cycle = () => {
+      if (o.type === 'toggle') {
+        OPTIONS[o.key] = !OPTIONS[o.key];
+      } else {
+        const values = o.values;
+        const idx = Math.max(0, values.indexOf(OPTIONS[o.key]));
+        OPTIONS[o.key] = values[(idx + 1) % values.length];
+      }
+      SAVE.options = OPTIONS;
+      persistSave();
+      renderOptions();
+    };
+    ctrl.addEventListener('click', cycle);
+    ctrl.addEventListener('touchend', e => { e.preventDefault(); cycle(); }, { passive: false });
+    list.appendChild(row);
+  }
+}
+function openOptions() {
+  renderOptions();
+  document.getElementById('title-screen').classList.add('hidden');
+  document.getElementById('options-screen').classList.remove('hidden');
+}
+function closeOptions() {
+  document.getElementById('options-screen').classList.add('hidden');
+  document.getElementById('title-screen').classList.remove('hidden');
+  renderStageSelect();
+}
+
+document.getElementById('start-btn').addEventListener('click', descendPressed);
 document.getElementById('restart-btn').addEventListener('click', safeStart);
 // Also bind touchend in case click doesn't fire on some mobile setups
-document.getElementById('start-btn').addEventListener('touchend', e => { e.preventDefault(); safeStart(); }, { passive: false });
+document.getElementById('start-btn').addEventListener('touchend', e => { e.preventDefault(); descendPressed(); }, { passive: false });
 document.getElementById('restart-btn').addEventListener('touchend', e => { e.preventDefault(); safeStart(); }, { passive: false });
+
+// Return to the title from any post-run screen.
+function returnToTitle() {
+  G.state = 'title';
+  hideAllScreens();
+  document.getElementById('hud').classList.add('hidden');
+  renderStageSelect();
+  document.getElementById('title-screen').classList.remove('hidden');
+}
+
+function bindTap(id, fn) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  el.addEventListener('click', fn);
+  el.addEventListener('touchend', e => { e.preventDefault(); fn(); }, { passive: false });
+}
+bindTap('stage-prev', () => selectStage(-1));
+bindTap('stage-next', () => selectStage(1));
+bindTap('sc-next-btn', () => { selectStage(1); safeStart(); });
+bindTap('sc-return-btn', returnToTitle);
+bindTap('go-menu-btn', returnToTitle);
+bindTap('options-btn', openOptions);
+bindTap('options-done-btn', closeOptions);
+renderStageSelect();
 
 document.getElementById('pause-btn').addEventListener('click', () => {
   if (G.state === 'play') {
@@ -4100,6 +5044,14 @@ function loop(now) {
     if (G.state === 'play') {
       G.t += dt;
 
+      // Win condition: survive the stage's clear time (no-op on endless stages).
+      safeCall('progress', () => {
+        const st = activeStage();
+        if (!st.endless && G.t >= st.clearTime) stageClear();
+      });
+
+      if (G.state !== 'play') { safeCall('render', () => render()); return; }
+
       safeCall('spawn', () => {
         const newZone = currentZone().idx;
         if (newZone !== G.zoneIdx) {
@@ -4119,7 +5071,7 @@ function loop(now) {
         const powerScale = Math.min(2.3, 0.75 + (maxLvl - 1) * 0.45);
         // powerScale: lvl1=0.75 (trickle), lvl2=1.20, lvl3=1.65, lvl4=2.10 (earned intensity)
         const timeNudge  = Math.min(1.3, 1 + G.t / 1200); // barely grows — mastery is the driver
-        const spawnMult  = G.t < 8 ? 0.50 : powerScale * timeNudge;
+        const spawnMult  = G.t < 8 ? 0.50 : powerScale * timeNudge * activeStage().spawnMult;
         G.spawnT += dt * z.spawnRate * spawnMult;
         while (G.spawnT > 1) {
           G.spawnT -= 1;
@@ -4186,6 +5138,17 @@ if (!window.__avDriverInstalled) {
     requestAnimationFrame(drive);
   };
   requestAnimationFrame(drive);
+}
+
+// Test/debug seam: when a headless harness sets window.__avExpose BEFORE this
+// script runs, expose read references to core state and content registries so
+// tests can drive the game and assert invariants. Never set in production, so
+// this is a no-op in the shipped game (zero global surface, zero overhead).
+if (typeof window !== 'undefined' && window.__avExpose) {
+  window.__av = {
+    G, CAPS, WEAPONS, EVOLUTIONS, ARTIFACTS, PASSIVES, ENEMIES, ZONES,
+    STAGES, SAVE, OPTIONS, CONTENT_ISSUES, SPRITES, startGame, makePlayer, stageClear, activeStage, damagePlayer, getEvolution, levelUp,
+  };
 }
 
 })(window.__avGen);
