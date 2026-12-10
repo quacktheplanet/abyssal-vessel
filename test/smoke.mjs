@@ -98,7 +98,21 @@ ok(env.state === 'play', "DESCEND puts the game into 'play'");
   for (let i = 0; i < 60 && boss.submerged; i++) env.frame(100);
   ok(boss && !boss.submerged && boss.z === 0, 'rising creature surfaces and joins the fight');
 }
-// Clean restart so the drive loop below begins from a fresh run.
+// --- Surface launch: quiet at the surface, then the dive; fish + wake for motion cues ---
+{
+  G.stageIdx = 0; env.av.startGame(); env.frame();
+  ok(!G.skipIntro && G.t < 0.5, 'run opens at the surface (launch intro active)');
+  for (let i = 0; i < 20; i++) env.frame(100); // ~2s: bobbing, then slipping under
+  ok(G.enemies.length === 0 && G.projectiles.length === 0 && G.effects.length === 0,
+    'no spawns and weapons held while at the surface');
+  ok(G._dove === true, 'dive started after the float');
+  ok(Array.isArray(G.ambFish) && G.ambFish.length > 0, `ambient fish schools present (${G.ambFish ? G.ambFish.length : 0})`);
+  for (let i = 0; i < 10; i++) { G.player.vx = 200; G.player.vy = 0; env.frame(50); }
+  ok(G.player.trail && G.player.trail.length > 2, 'vessel leaves a wake trail when moving');
+  ok(G.particles.some(pt => pt.ambient), 'propeller bubbles emitted');
+  for (let i = 0; i < 40; i++) env.frame(100);
+  ok(G.projectiles.length + G.effects.length > 0, 'weapons come online after the dive');
+}
 G.stageIdx = 0; env.av.startGame(); env.frame();
 
 // --- Drive until the stage clears, forcing level-ups and capturing caps ---
@@ -107,6 +121,7 @@ const track = ['enemies', 'projectiles', 'enemyProjectiles', 'particles',
   'pickups', 'effects', 'spires', 'voids', 'bursts', 'mines'];
 function recordCaps() {
   for (const k of track) peak[k] = Math.max(peak[k] || 0, G[k].length);
+  peak.ambFish = Math.max(peak.ambFish || 0, (G.ambFish || []).length);
 }
 
 let levelups = 0;
@@ -134,6 +149,7 @@ for (const k of track) {
   if (peak[k] > CAPS[k]) { capsOk = false; console.log(`    cap violated: ${k} peaked at ${peak[k]} > ${CAPS[k]}`); }
 }
 ok(capsOk, 'every entity array stayed under its hard cap');
+ok(peak.ambFish > 0 && peak.ambFish <= 60, `ambient fish stayed within budget (peak ${peak.ambFish}/60)`);
 console.log('    peak counts:', track.map(k => `${k}=${peak[k]}/${CAPS[k]}`).join('  '));
 
 // --- Surviving the clear time clears the stage and unlocks the next --------

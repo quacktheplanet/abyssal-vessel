@@ -458,7 +458,7 @@
   <div class="corners"></div>
   <div class="corners-2"></div>
   <div class="title">ABYSSAL<br>VESSEL</div>
-  <div class="subtitle">DESCENT PROTOCOL · MK VII · v5.0</div>
+  <div class="subtitle">DESCENT PROTOCOL · MK VII · v5.1</div>
   <div class="flavor">
     The trench answers when called.<br>
     Every expedition before this one is silent.<br>
@@ -603,7 +603,7 @@
 // tear down the previous instance: cancel its animation loop, clear any
 // leftover error banner, and reset shared state — then start fresh.
 (function freshStart() {
-  try { console.log('ABYSSAL VESSEL v5.0'); } catch (e) {}
+  try { console.log('ABYSSAL VESSEL v5.1'); } catch (e) {}
   // Cancel the previous instance's RAF loop, if any.
   if (window.__avRaf) {
     try { cancelAnimationFrame(window.__avRaf); } catch (e) {}
@@ -1930,6 +1930,7 @@ const ENEMIES = {
         radius: 8, dmg: 7, life: 3.2, age: 0,
         color: '#ff7be8',
       });
+      enemyPuff(e, a, 'rgba(255,123,232,0.8)', 4, 60); // ink-shot muzzle blast
     },
     draw(ctx, e) {
       ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.angle + Math.PI / 2);
@@ -2857,8 +2858,10 @@ function updatePlayer(dt) {
   }
   if (p.retaliateCD > 0) p.retaliateCD -= dt;
 
-  // weapons
-  for (const w of p.weapons) {
+  updateWake(p, dt);
+
+  // weapons (held while the vessel is still at the surface)
+  if (!introWeaponsHeld()) for (const w of p.weapons) {
     w.cd -= dt;
     if (w.cd <= 0) {
       const def = WEAPONS[w.id];
@@ -2875,10 +2878,44 @@ function updatePlayer(dt) {
   G.cam.y = p.y;
 }
 
+// Per-enemy animation clock (frames advance faster when it swims harder) and
+// the blink state for eye types. Read by drawEnemyStack via enemyFrame().
+function animateEnemy(e, sd, dt) {
+  const sp = e.submerged || sd.jet ? e.speed : Math.hypot(e.vx || 0, e.vy || 0);
+  const rate = 0.55 + 0.6 * Math.min(1.6, sp / (e.speed || 1));
+  e._ac = (e._ac ?? (e.id || 0) * 0.37) + dt * (sd.fps || 6) * rate;
+  if (sd.anim === 'blink') {
+    if (e._blink > 0) e._blink -= dt;
+    else if ((e._blinkT = (e._blinkT ?? rand(0.5, 4)) - dt) <= 0) { e._blink = 0.2; e._blinkT = rand(1.5, 5); }
+  }
+}
+function enemyFrame(e, F) {
+  if (F <= 1) return 0;
+  const sd = STACKS[e.type];
+  if (sd && sd.anim === 'blink') {
+    if (!(e._blink > 0)) return 0;
+    const u = 1 - e._blink / 0.2;
+    return u < 0.25 || u > 0.75 ? 1 : 2;
+  }
+  const ac = e._ac ?? (G.t * ((sd && sd.fps) || 6) + (e.id || 0) * 0.37);
+  return Math.floor(ac) % F;
+}
+// A small directional exhaust/jet puff behind an enemy (cheap, budgeted).
+function enemyPuff(e, a, color, count, spd) {
+  if (OPTIONS.reducedMotion || G.particles.length >= CAPS.particles * 0.7) return;
+  const bx = e.x + Math.cos(a) * (e.radius || 10), by = e.y + Math.sin(a) * (e.radius || 10);
+  for (let i = 0; i < count; i++) {
+    const s = rand(0.5, 1) * spd, aa = a + rand(-0.45, 0.45);
+    pushParticle({ x: bx, y: by, vx: Math.cos(aa) * s, vy: Math.sin(aa) * s,
+      life: rand(0.3, 0.6), age: 0, color, size: rand(1.2, 2.6) });
+  }
+}
 function updateEnemies(dt) {
   const p = G.player;
   for (const e of G.enemies) {
     if (e.dying) { e.deathT = (e.deathT || 0) + dt; continue; } // inert corpse; play out death clip
+    const sd = STACKS[e.type];
+    if (sd) animateEnemy(e, sd, dt);
     if (e.submerged) { updateRising(e, dt, p); continue; }        // still ascending: no AI, no contact
     if (e.flashT > 0) e.flashT -= dt; e.flash = e.flashT > 0;
     if (e.ignite) {
@@ -2933,6 +2970,21 @@ function updateEnemies(dt) {
         e.fireT = 0;
       }
     }
+
+    // jet swimmers (squid) move in pulses locked to their animation: a hard
+    // lunge on the mantle squeeze, a glide while it refills (mean speed ≈ 1×)
+    if (sd && sd.jet) {
+      const F = sd.frames || 6, ph = (e._ac % F) / F * TAU;
+      const m = 0.4 + 1.9 * Math.max(0, Math.sin(ph));
+      mvx *= m; mvy *= m;
+      const cyc = Math.floor(e._ac / F);
+      if (cyc !== e._jc) {
+        e._jc = cyc;
+        if (adist < 520 && (mvx || mvy)) enemyPuff(e, Math.atan2(mvy, mvx) + Math.PI, 'rgba(255,170,240,0.6)', 5, 70);
+      }
+    }
+    if (sd && sd.sputter && Math.random() < dt * 2.2 && adist < 520)
+      enemyPuff(e, (e.angle || 0) + Math.PI, 'rgba(255,190,120,0.7)', 2, 45);
 
     // ink slow — drifting ink bogs an enemy's own swimming down (external
     // forces like void pull are applied after, so the dark still drags them in).
@@ -3678,63 +3730,74 @@ function _fishPath(g, len, wid, tailSwing, tailLen, tailW) {
 // lowest slice is than the top (fake ambient occlusion).
 const STACKS = {
   // ---------------- Glassfin — translucent darting fish ----------------
+  // anim: tail sweep + a slight whole-body yaw, faster when it swims harder
   small_fish: {
-    r: 15, slices: 6, height: 6, frames: 4, fps: 9, rotate: 'heading', shade: 0.35,
+    r: 15, slices: 6, height: 6, frames: 6, fps: 10, rotate: 'heading', shade: 0.35,
     glow: { c: '91,231,255', r: 14, a: 0.35 },
     paint(g, t, f) {
-      const p = _dome(t, 0.45, 1);
-      const sw = Math.sin(f / 4 * TAU) * 0.45;
+      const ph = f / 6 * TAU, p = _dome(t, 0.45, 1);
+      const sw = Math.sin(ph) * 0.55;
+      g.rotate(Math.sin(ph + 1.2) * 0.07);
       _fishPath(g, 17 * (0.55 + 0.45 * p), 4.6 * p + 0.3, sw, t > 0.15 && t < 0.85 ? 6 : 0, 3.6);
       g.fillStyle = 'rgba(120,235,255,0.42)'; g.fill();
       g.strokeStyle = 'rgba(200,250,255,0.85)'; g.lineWidth = 0.7; g.stroke();
       if (t > 0.35 && t < 0.7) { // spine + gut glow
         g.strokeStyle = 'rgba(230,255,255,0.9)'; g.lineWidth = 0.8;
-        g.beginPath(); g.moveTo(7, 0); g.lineTo(-8, Math.sin(sw) * 1.5); g.stroke();
+        g.beginPath(); g.moveTo(7, 0); g.quadraticCurveTo(-1, 0, -8, Math.sin(sw) * 2.2); g.stroke();
         if (_circ(g, 2, 0, 1.6)) { g.fillStyle = 'rgba(255,240,200,0.9)'; g.fill(); }
       }
       if (t > 0.6 && t < 0.95) for (const s of [-1, 1]) if (_circ(g, 5.2, s * 2.2 * p, 0.9)) { g.fillStyle = '#04141c'; g.fill(); }
     },
   },
   // ---------------- Carapace — armored crab ----------------
+  // anim: alternating leg scuttle, pincers snapping open and shut
   crab: {
-    r: 21, slices: 8, height: 10, frames: 2, fps: 6, rotate: 'heading', shade: 0.5,
+    r: 21, slices: 8, height: 10, frames: 4, fps: 7, rotate: 'heading', shade: 0.5,
     glow: { c: '255,149,96', r: 18, a: 0.25 },
     paint(g, t, f) {
-      if (t < 0.32) { // legs + claws on the lowest slices
+      const ph = f / 4 * TAU;
+      if (t < 0.32) { // legs on the lowest slices
         g.strokeStyle = '#c86a3a'; g.lineWidth = 2.2;
         for (const s of [-1, 1]) for (let k = 0; k < 3; k++) {
-          const off = ((k + f) % 2 ? 1.5 : -1.5);
+          const off = Math.sin(ph + k * 2.1 + (s > 0 ? Math.PI : 0)) * 2.2;
           const bx = -5 + k * 5, by = s * 7;
-          g.beginPath(); g.moveTo(bx, by); g.lineTo(bx - 3 + off, s * 13); g.lineTo(bx - 5 + off, s * 17); g.stroke();
+          g.beginPath(); g.moveTo(bx, by); g.lineTo(bx - 3 + off, s * 13); g.lineTo(bx - 5 + off * 1.4, s * 17); g.stroke();
         }
       }
-      if (t > 0.12 && t < 0.5) for (const s of [-1, 1]) { // claws
+      if (t > 0.12 && t < 0.5) for (const s of [-1, 1]) { // arms + snapping pincers
+        const gap = 0.12 + 0.32 * Math.max(0, Math.sin(ph + (s > 0 ? 0 : 1.5)));
         g.strokeStyle = '#e07a42'; g.lineWidth = 2.6;
         g.beginPath(); g.moveTo(6, s * 7); g.lineTo(12, s * 10); g.stroke();
-        if (_ell(g, 15, s * 10, 4.2, 3, s * 0.5)) { g.fillStyle = '#ff9a5c'; g.fill(); }
-        g.strokeStyle = '#3a1406'; g.lineWidth = 0.9; g.beginPath(); g.moveTo(19, s * 10.5); g.lineTo(14, s * 10); g.stroke();
+        if (_ell(g, 14, s * 10, 3.6, 3, 0)) { g.fillStyle = '#ff9a5c'; g.fill(); }
+        for (const side of [-1, 1]) {
+          const a = s * 0.35 + side * gap;
+          if (_ell(g, 14 + Math.cos(a) * 4.2, s * 10 + Math.sin(a) * 4.2, 3.4, 1.3, a)) { g.fillStyle = side < 0 ? '#ffb07a' : '#e8864e'; g.fill(); }
+        }
       }
       const p = _dome(t, 0.15, 0.6);
       if (_ell(g, 0, 0, 12.5 * p, 10.5 * p)) {
         g.fillStyle = _bodyFill(g, 12.5 * p, 10.5 * p, '#ffc08a', '#c45a26'); g.fill();
         _edge(g, t, 'rgba(255,210,170,0.6)', 0.7);
       }
-      if (t > 0.75) for (const s of [-1, 1]) { // eye stalks
-        if (_circ(g, 9, s * 3.4, 1.7)) { g.fillStyle = '#1a0804'; g.fill(); }
-        if (_circ(g, 9.4, s * 3.0, 0.6)) { g.fillStyle = '#ffe2c0'; g.fill(); }
+      if (t > 0.75) for (const s of [-1, 1]) { // eye stalks, twitching
+        const ey = s * 3.4 + Math.sin(ph * 2 + s) * 0.4;
+        if (_circ(g, 9, ey, 1.7)) { g.fillStyle = '#1a0804'; g.fill(); }
+        if (_circ(g, 9.4, ey - s * 0.4, 0.6)) { g.fillStyle = '#ffe2c0'; g.fill(); }
       }
     },
   },
   // ---------------- Drift Bell — jellyfish ----------------
+  // anim: bell contracts and relaxes; tentacles draw in on the stroke, trail out after
   jelly: {
-    r: 22, slices: 12, height: 18, frames: 4, fps: 4, rotate: 'none', shade: 0.25,
+    r: 22, slices: 12, height: 18, frames: 6, fps: 5, rotate: 'none', shade: 0.25,
     glow: { c: '168,227,255', r: 22, a: 0.4 },
     paint(g, t, f) {
-      const pulse = 1 + Math.sin(f / 4 * TAU) * 0.1;
+      const ph = f / 6 * TAU, c = Math.pow(Math.max(0, Math.sin(ph)), 1.5); // contraction 0..1
       if (t < 0.5) { // trailing tentacles hang below the bell
-        const sway = t * 6 + f / 4 * TAU;
+        const sway = t * 6 + ph;
+        const rr = 9.5 * (1 - 0.3 * c) + (0.5 - t) * 3 * (1 - c);
         for (let k = 0; k < 8; k++) {
-          const a = k / 8 * TAU, rr = 9 * pulse;
+          const a = k / 8 * TAU;
           if (_circ(g, Math.cos(a) * rr + Math.sin(sway + k) * 2.2, Math.sin(a) * rr + Math.cos(sway + k) * 2.2, 0.9)) {
             g.fillStyle = 'rgba(190,235,255,0.75)'; g.fill();
           }
@@ -3742,51 +3805,58 @@ const STACKS = {
         if (_circ(g, Math.sin(sway) * 1.5, Math.cos(sway) * 1.5, 2.6 * (1 - t))) { g.fillStyle = 'rgba(220,180,255,0.55)'; g.fill(); }
         return;
       }
-      const u = (t - 0.5) / 0.5, R = 13 * pulse * Math.sqrt(Math.max(0, 1 - u * u * u));
+      const u = (t - 0.5) / 0.5, R = 13.5 * (1 - 0.16 * c) * Math.sqrt(Math.max(0, 1 - Math.pow(u, 3 - c)));
       if (_circ(g, 0, 0, R)) {
-        g.fillStyle = `rgba(168,227,255,${0.16 + u * 0.12})`; g.fill();
+        g.fillStyle = `rgba(168,227,255,${0.16 + u * 0.12 + c * 0.06})`; g.fill();
         g.strokeStyle = `rgba(210,245,255,${0.75 - u * 0.4})`; g.lineWidth = 0.9; g.stroke();
       }
       if (u > 0.55) for (let k = 0; k < 4; k++) { // the four gonad "petals" seen from above
         const a = k / 4 * TAU + 0.4;
-        if (_ell(g, Math.cos(a) * 4, Math.sin(a) * 4, 3, 1.8, a)) { g.fillStyle = 'rgba(255,190,240,0.35)'; g.fill(); }
+        if (_ell(g, Math.cos(a) * 4 * (1 - 0.15 * c), Math.sin(a) * 4 * (1 - 0.15 * c), 3, 1.8, a)) { g.fillStyle = `rgba(255,190,240,${0.3 + c * 0.2})`; g.fill(); }
       }
     },
   },
   // ---------------- Inkmind — ranged squid (mantle leads) ----------------
+  // anim: jet propulsion. Mantle squeezes, arms snap together and the squid
+  // lunges (ENEMIES.squid.jet couples speed to this cycle + puffs a blast).
   squid: {
-    r: 21, slices: 8, height: 9, frames: 4, fps: 7, rotate: 'heading', shade: 0.45,
+    r: 21, slices: 8, height: 9, frames: 6, fps: 4, rotate: 'heading', shade: 0.45, jet: true,
     glow: { c: '255,91,223', r: 18, a: 0.32 },
     paint(g, t, f) {
-      if (t < 0.55) { // trailing arms
+      const ph = f / 6 * TAU, c = Math.max(0, Math.sin(ph)); // squeeze 0..1
+      const spread = 1.15 - c * 0.85;
+      if (t < 0.55) { // trailing arms: fanned when relaxed, bundled when jetting
         g.strokeStyle = '#c23aa8'; g.lineWidth = 1.5;
         for (let k = -3; k <= 3; k++) {
-          const w = Math.sin(f / 4 * TAU + k) * 2.5;
+          const w = Math.sin(ph + k) * 2 * spread;
           g.beginPath(); g.moveTo(-3, k * 1.1);
-          g.quadraticCurveTo(-10, k * 2 + w, -17, k * 2.6 - w); g.stroke();
+          g.quadraticCurveTo(-10, k * 2 * spread + w, -16 - c * 3, k * 2.7 * spread - w); g.stroke();
         }
       }
       const p = _dome(t, 0.4, 0.8);
-      if (t > 0.3 && t < 0.7) { // fins near the mantle tip
+      if (t > 0.3 && t < 0.7) { // fins flapping at the mantle tip
+        const fs = 6.5 * (0.75 + 0.35 * Math.cos(ph * 2));
         g.fillStyle = 'rgba(255,120,230,0.7)';
-        g.beginPath(); g.moveTo(14, 0); g.lineTo(7, -6.5); g.lineTo(4, 0); g.lineTo(7, 6.5); g.closePath(); g.fill();
+        g.beginPath(); g.moveTo(15, 0); g.lineTo(8, -fs); g.lineTo(4, 0); g.lineTo(8, fs); g.closePath(); g.fill();
       }
-      if (_ell(g, 4, 0, 11 * p, 5.5 * p)) { g.fillStyle = _bodyFill(g, 11 * p, 5.5 * p, '#ff9cf0', '#9a2384'); g.fill(); }
+      if (_ell(g, 4 + c, 0, 11 * p * (1 + 0.08 * c), 5.5 * p * (1 - 0.2 * c))) { g.fillStyle = _bodyFill(g, 11 * p, 5.5 * p, '#ff9cf0', '#9a2384'); g.fill(); }
       if (t > 0.45 && t < 0.85) for (const s of [-1, 1]) {
-        if (_circ(g, -2.5, s * 4.6 * p, 1.8)) { g.fillStyle = '#2a0424'; g.fill(); }
-        if (_circ(g, -2.2, s * 4.4 * p, 0.9)) { g.fillStyle = '#ffd6f6'; g.fill(); }
+        if (_circ(g, -2.5, s * 4.6 * p * (1 - 0.1 * c), 1.8)) { g.fillStyle = '#2a0424'; g.fill(); }
+        if (_circ(g, -2.2, s * 4.4 * p * (1 - 0.1 * c), 0.9)) { g.fillStyle = '#ffd6f6'; g.fill(); }
       }
     },
   },
   // ---------------- Wreck Drone — salvaged machine ----------------
+  // anim: sputtering thrusters + pulsing red eye (ENEMIES.wreck_drone.sputter puffs exhaust)
   wreck_drone: {
-    r: 22, slices: 10, height: 11, frames: 1, rotate: 'heading', shade: 0.55,
+    r: 22, slices: 10, height: 11, frames: 3, fps: 9, rotate: 'heading', shade: 0.55, sputter: true,
     glow: { c: '184,200,216', r: 16, a: 0.18 },
-    paint(g, t) {
+    paint(g, t, f) {
       const ch = t < 0.2 ? 0.8 + t : t > 0.8 ? 1.8 - t : 1; // chamfered top & bottom
+      const burn = [1, 0.55, 0.8][f];
       if (t < 0.35) for (const s of [-1, 1]) { // rear thrusters
         g.fillStyle = '#26303c'; g.fillRect(-16, s * 8 - 2.5, 7, 5);
-        if (_circ(g, -16.5, s * 8, 1.6)) { g.fillStyle = 'rgba(255,140,80,0.8)'; g.fill(); }
+        if (_ell(g, -17.5 - burn * 1.5, s * 8, 1.4 + burn * 2.2, 1.4 + burn * 0.6)) { g.fillStyle = `rgba(255,${120 + burn * 60},70,${0.5 + burn * 0.4})`; g.fill(); }
       }
       g.beginPath();
       const pts = [[14, 0], [10, -8], [-10, -9], [-14, 0], [-10, 9], [10, 8]];
@@ -3801,18 +3871,20 @@ const STACKS = {
       }
       if (t > 0.7) { // sensor dome + red eye
         if (_circ(g, 6, 0, 4.5 * ch)) { g.fillStyle = '#1a222c'; g.fill(); }
-        if (t > 0.88 && _circ(g, 7, 0, 2.2)) { g.fillStyle = '#ff3060'; g.fill(); }
+        if (t > 0.88 && _circ(g, 7, 0, 1.6 + burn * 0.9)) { g.fillStyle = `rgba(255,48,96,${0.6 + burn * 0.4})`; g.fill(); }
       }
     },
   },
   // ---------------- Reaching Arm — a tentacle curling up out of the dark ----------------
+  // anim: slow searching sway, the tip curling and uncurling
   tentacle: {
-    r: 27, slices: 16, height: 40, frames: 4, fps: 5, rotate: 'heading', shade: 0.6, deep: true,
+    r: 27, slices: 16, height: 40, frames: 6, fps: 5, rotate: 'heading', shade: 0.6, deep: true,
     glow: { c: '155,107,255', r: 20, a: 0.3 },
     paint(g, t, f) {
-      const ph = f / 4 * TAU;
-      const cx = 15 * t * t + Math.sin(ph + t * 2) * 2.5 * t;   // curls toward its prey (+x)
-      const cy = Math.sin(t * 3.2 + ph) * 5 * t;
+      const ph = f / 6 * TAU;
+      const curl = 13 + Math.sin(ph) * 4;
+      const cx = curl * t * t + Math.sin(ph + t * 2.4) * 3 * t;   // curls toward its prey (+x)
+      const cy = Math.sin(t * 3.2 + ph) * 5.5 * t;
       const R = 9.5 * (1 - t * 0.72) + (t < 0.12 ? (0.12 - t) * 30 : 0); // flared base
       if (_circ(g, cx, cy, R)) {
         g.fillStyle = _bodyFill(g, R, R, '#c7a4ff', '#4a2490'); g.fill();
@@ -3821,49 +3893,40 @@ const STACKS = {
     },
   },
   // ---------------- Witness Cluster — four eyeballs ----------------
+  // anim: 'blink' — frame 0 open, 1 half-lidded, 2 shut; each eye blinks on its own clock
   eye_cluster: {
-    r: 19, slices: 10, height: 12, frames: 1, rotate: 'heading', shade: 0.45,
+    r: 19, slices: 10, height: 12, frames: 3, rotate: 'heading', shade: 0.45, anim: 'blink',
     glow: { c: '255,91,223', r: 19, a: 0.38 },
-    paint(g, t) {
-      const H = 12, h = t * H;
-      const eyes = [[2, 0, 6, 6.2], [-6, -6, 5, 5], [-6, 6, 5, 5], [7, 0, 0, 0]];
-      for (const [x, y, hc, R] of eyes.slice(0, 3)) {
-        const rr = Math.sqrt(Math.max(0, R * R - (h - hc) * (h - hc)));
-        if (!_circ(g, x, y, rr)) continue;
-        g.fillStyle = _bodyFill(g, rr, rr, '#5a2050', '#1a0616'); g.fill();
-        if (h > hc + R * 0.35 && _circ(g, x + R * 0.38, y, rr * 0.55)) { g.fillStyle = '#ff5bdf'; g.fill(); }
-        if (h > hc + R * 0.6 && _circ(g, x + R * 0.45, y, rr * 0.25)) { g.fillStyle = '#fff0fb'; g.fill(); }
-      }
+    paint(g, t, f) {
+      const h = t * 12;
+      for (const [x, y, hc, R] of [[2, 0, 6, 6.2], [-6, -6, 5, 5], [-6, 6, 5, 5]]) _eyeSlice(g, x, y, h, hc, R, f);
     },
   },
   // ---------------- Witness — single eye ----------------
   small_eye: {
-    r: 11, slices: 7, height: 12, frames: 1, rotate: 'heading', shade: 0.4,
+    r: 11, slices: 7, height: 12, frames: 3, rotate: 'heading', shade: 0.4, anim: 'blink',
     glow: { c: '255,91,223', r: 11, a: 0.38 },
-    paint(g, t) {
-      const R = 6.2, h = t * 12, rr = Math.sqrt(Math.max(0, R * R - (h - 6) * (h - 6)));
-      if (!_circ(g, 0, 0, rr)) return;
-      g.fillStyle = _bodyFill(g, rr, rr, '#5a2050', '#1a0616'); g.fill();
-      if (h > 8 && _circ(g, 2.4, 0, rr * 0.55)) { g.fillStyle = '#ff5bdf'; g.fill(); }
-      if (h > 10 && _circ(g, 2.8, 0, rr * 0.28)) { g.fillStyle = '#fff0fb'; g.fill(); }
-    },
+    paint(g, t, f) { _eyeSlice(g, 0, 0, t * 12, 6, 6.2, f); },
   },
   // ---------------- Lanternjaw — anglerfish, rises from below ----------------
+  // anim: slow jaw gape, lure bobbing on its stalk, lazy tail
   anglerfish: {
-    r: 34, slices: 16, height: 26, frames: 2, fps: 3, rotate: 'heading', shade: 0.55, deep: true,
+    r: 34, slices: 16, height: 26, frames: 4, fps: 3, rotate: 'heading', shade: 0.55, deep: true,
     glow: { c: '255,204,64', r: 10, a: 0.0 },
     paint(g, t, f) {
+      const ph = f / 4 * TAU, gape = 0.5 + 0.5 * Math.sin(ph);
       const p = _dome(t, 0.38, 0.9);
       if (t < 0.4) { // underslung jaw jutting forward, lined with needle teeth
-        const jw = 11 * (0.6 + t);
-        if (_ell(g, 9, 0, 12, jw)) { g.fillStyle = '#3a1c0c'; g.fill(); }
+        const jw = 11 * (0.6 + t) * (0.85 + 0.3 * gape);
+        if (_ell(g, 9 + gape * 2, 0, 12, jw)) { g.fillStyle = '#3a1c0c'; g.fill(); }
+        if (gape > 0.4 && _ell(g, 12 + gape * 2, 0, 6 * gape, jw * 0.55)) { g.fillStyle = '#0a0302'; g.fill(); }
         g.fillStyle = '#ecdcc0';
         for (let k = 0; k < 9; k++) {
-          const a = -1.2 + k * 0.3, x = 9 + Math.cos(a) * 11.5, y = Math.sin(a) * jw * 0.95;
+          const a = -1.2 + k * 0.3, x = 9 + gape * 2 + Math.cos(a) * 11.5, y = Math.sin(a) * jw * 0.95;
           g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * 3.5, y + Math.sin(a) * 2.5); g.lineTo(x - Math.sin(a) * 1.2, y + Math.cos(a) * 1.2); g.closePath(); g.fill();
         }
       }
-      _fishPath(g, 40 * (0.55 + 0.45 * p), 14 * p + 0.5, f ? 0.25 : -0.25, t > 0.2 && t < 0.75 ? 10 : 0, 8);
+      _fishPath(g, 40 * (0.55 + 0.45 * p), 14 * p + 0.5, Math.sin(ph) * 0.3, t > 0.2 && t < 0.75 ? 10 : 0, 8);
       g.fillStyle = _bodyFill(g, 18, 14, '#6a3a1a', '#1c0c04'); g.fill();
       _edge(g, t, 'rgba(200,130,60,0.5)', 0.8);
       if (t > 0.55 && t < 0.8) for (const s of [-1, 1]) {
@@ -3871,31 +3934,35 @@ const STACKS = {
         if (_circ(g, 9.5, s * 7.2 * p, 0.9)) { g.fillStyle = '#ffe8a0'; g.fill(); }
       }
       if (t > 0.7) { // the illicium: a stalk arcing forward to the lure at the very top
-        const u = (t - 0.7) / 0.3, lx = 2 + u * 20, ly = 0;
+        const u = (t - 0.7) / 0.3, lx = 2 + u * (20 + Math.sin(ph) * 2), ly = Math.cos(ph) * 2.5 * u * u;
         if (_circ(g, lx, ly, 1.3)) { g.fillStyle = '#8a5a2a'; g.fill(); }
         if (t > 0.97) {
-          const lg = g.createRadialGradient(lx, ly, 0, lx, ly, 9);
+          const lr = 8 + gape * 2;
+          const lg = g.createRadialGradient(lx, ly, 0, lx, ly, lr);
           lg.addColorStop(0, 'rgba(255,250,200,1)'); lg.addColorStop(0.35, 'rgba(255,204,64,0.9)'); lg.addColorStop(1, 'rgba(255,204,64,0)');
-          g.fillStyle = lg; _circ(g, lx, ly, 9); g.fill();
+          g.fillStyle = lg; _circ(g, lx, ly, lr); g.fill();
         }
       }
     },
   },
   // ---------------- Void Maw — spinning saucer of teeth ----------------
+  // anim: the mouth dilates and clenches while the whole saucer spins
   void_maw: {
-    r: 26, slices: 10, height: 12, frames: 1, rotate: 'spin', shade: 0.5,
+    r: 26, slices: 10, height: 12, frames: 4, fps: 3, rotate: 'spin', shade: 0.5,
     glow: { c: '115,64,255', r: 24, a: 0.45 },
-    paint(g, t) {
+    paint(g, t, f) {
+      const open = 0.7 + 0.45 * (0.5 + 0.5 * Math.sin(f / 4 * TAU));
       const R = 16.5 * Math.pow(Math.max(0, 1 - Math.pow(2 * t - 1, 2)), 0.45) + 1;
       if (_circ(g, 0, 0, R)) {
         g.fillStyle = _bodyFill(g, R, R, '#4a2a8a', '#12061e'); g.fill();
         _edge(g, t, "rgba(155,107,255,0.9)", 0.9);
       }
       if (t > 0.6) {
-        if (_circ(g, 0, 0, 7.5)) { g.fillStyle = '#05010a'; g.fill(); g.strokeStyle = '#b08bff'; g.lineWidth = 1; g.stroke(); }
+        const r0 = 7.5 * open;
+        if (_circ(g, 0, 0, r0)) { g.fillStyle = '#05010a'; g.fill(); g.strokeStyle = '#b08bff'; g.lineWidth = 1; g.stroke(); }
         g.fillStyle = '#d9c8ff';
         for (let k = 0; k < 9; k++) {
-          const a = k / 9 * TAU, r0 = 7.5, r1 = 3 + (1 - t) * 6;
+          const a = k / 9 * TAU, r1 = (3 + (1 - t) * 6) * open;
           g.beginPath(); g.moveTo(Math.cos(a - 0.17) * r0, Math.sin(a - 0.17) * r0);
           g.lineTo(Math.cos(a) * r1, Math.sin(a) * r1); g.lineTo(Math.cos(a + 0.17) * r0, Math.sin(a + 0.17) * r0); g.closePath(); g.fill();
         }
@@ -3903,30 +3970,35 @@ const STACKS = {
     },
   },
   // ---------------- Leviathan Mote — boss serpent head ----------------
+  // anim: jaws part, eyes flare
   leviathan: {
-    r: 46, slices: 18, height: 34, frames: 1, rotate: 'heading', shade: 0.6, deep: true,
+    r: 46, slices: 18, height: 34, frames: 2, fps: 1.5, rotate: 'heading', shade: 0.6, deep: true,
     glow: { c: '255,48,96', r: 40, a: 0.3 },
-    paint(g, t) {
+    paint(g, t, f) {
       const p = _dome(t, 0.35, 0.85);
-      // neck trailing back
       if (_ell(g, -26, Math.sin(t * 2) * 2, 18 * p + 2, 10 * p + 1)) { g.fillStyle = _bodyFill(g, 18, 10, '#8a1a2a', '#3a0610'); g.fill(); }
-      // head: a broad rounded wedge, brow ridges flaring at mid height
       g.save(); g.translate(8, 0);
       _fishPath(g, 60 * (0.6 + 0.4 * p), 19 * p + 1, 0, 0, 0);
       g.restore();
       g.fillStyle = _bodyFill(g, 30, 18, '#a8203a', '#2a0410'); g.fill();
       _edge(g, t, 'rgba(255,80,120,0.6)', 1);
-      if (t < 0.3) { g.fillStyle = '#f0e0d0'; for (let k = 0; k < 6; k++) { const x = 26 - k * 4.5; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(x, s * 9); g.lineTo(x - 1.6, s * 5); g.lineTo(x - 3.2, s * 9); g.closePath(); g.fill(); } } }
+      if (t < 0.3) {
+        const op = f ? 4 : 0; // parted jaws
+        if (op && _ell(g, 24, 0, 12, op + 1.5)) { g.fillStyle = '#12000a'; g.fill(); }
+        g.fillStyle = '#f0e0d0';
+        for (let k = 0; k < 6; k++) { const x = 26 - k * 4.5; for (const s of [-1, 1]) { g.beginPath(); g.moveTo(x, s * (9 + op * 0.5)); g.lineTo(x - 1.6, s * (5 + op * 0.3)); g.lineTo(x - 3.2, s * (9 + op * 0.5)); g.closePath(); g.fill(); } }
+      }
       if (t > 0.5 && t < 0.78) for (const s of [-1, 1]) {
-        if (_ell(g, 12, s * 9 * p, 4.2, 2.6, s * 0.3)) { g.fillStyle = '#ff3060'; g.fill(); }
+        if (_ell(g, 12, s * 9 * p, 4.2 + f, 2.6 + f * 0.5, s * 0.3)) { g.fillStyle = f ? '#ff6080' : '#ff3060'; g.fill(); }
         if (_ell(g, 12.6, s * 9 * p, 1.2, 2.2, 0)) { g.fillStyle = '#1a0004'; g.fill(); }
       }
       if (t > 0.72) { g.fillStyle = '#c42848'; for (let k = 0; k < 6; k++) { const x = 14 - k * 8, w = 3.2 * (1 - t) * 4; g.beginPath(); g.moveTo(x + 3, 0); g.lineTo(x - 3, -w); g.lineTo(x - 5, 0); g.lineTo(x - 3, w); g.closePath(); g.fill(); } }
     },
   },
   // ---------------- Player vessel ----------------
+  // anim: propeller blades turning (the bubble wake is emitted in updatePlayer)
   vessel: {
-    r: 25, slices: 12, height: 15, frames: 2, fps: 14, rotate: 'heading', shade: 0.5,
+    r: 25, slices: 12, height: 15, frames: 4, fps: 16, rotate: 'heading', shade: 0.5,
     glow: { c: '91,231,255', r: 22, a: 0.3 },
     paint(g, t, f) {
       const p = _dome(t, 0.42, 0.9);
@@ -3935,13 +4007,17 @@ const STACKS = {
         g.beginPath(); g.moveTo(-12, 0); g.lineTo(-19, -10); g.lineTo(-21, -10); g.lineTo(-18, 0); g.lineTo(-21, 10); g.lineTo(-19, 10); g.closePath(); g.fill();
         g.fillRect(5, -11, 4, 22);
       }
-      if (t > 0.35 && t < 0.55) { // propeller disc
-        g.strokeStyle = 'rgba(168,227,255,0.8)'; g.lineWidth = 1.2;
-        g.beginPath(); g.moveTo(-19, f ? -5 : -3.5); g.lineTo(-19, f ? 5 : 3.5); g.stroke();
+      if (t > 0.3 && t < 0.6) { // propeller: three blades seen edge-on as they turn
+        if (_ell(g, -21, 0, 1.2, 6)) { g.fillStyle = 'rgba(168,227,255,0.12)'; g.fill(); }
+        g.strokeStyle = 'rgba(200,240,255,0.85)'; g.lineWidth = 1.3;
+        for (let b = 0; b < 3; b++) {
+          const L = 5.5 * Math.cos(f / 4 * Math.PI * 2 / 3 + b * TAU / 3);
+          g.beginPath(); g.moveTo(-21, 0); g.lineTo(-21 - 0.6, L); g.stroke();
+        }
       }
       if (_ell(g, 0, 0, 17 * (0.4 + 0.6 * p), 7.5 * p)) {
         g.fillStyle = _bodyFill(g, 17, 7.5, '#5f8fb8', '#1a3048'); g.fill();
-        g.strokeStyle = 'rgba(168,227,255,0.75)'; g.lineWidth = 0.8; g.stroke();
+        _edge(g, t, 'rgba(168,227,255,0.75)', 0.8);
       }
       if (t > 0.45 && t < 0.8 && _circ(g, 12 * (0.6 + 0.4 * p), 0, 3.2 * p + 0.6)) { g.fillStyle = '#f5e8c0'; g.fill(); }
       if (t > 0.7) { // conning tower (sail) + rudder fin
@@ -3951,8 +4027,80 @@ const STACKS = {
       }
     },
   },
-};
 
+  // ======== ambience (not enemies): harmless fish, the support ship, buoys ========
+  minnow: {
+    r: 7, slices: 3, height: 2.5, frames: 4, fps: 10, rotate: 'heading', shade: 0.3,
+    paint(g, t, f) {
+      const p = _dome(t, 0.5, 1);
+      _fishPath(g, 11, 2.5 * p + 0.35, Math.sin(f / 4 * TAU) * 0.55, t > 0.2 && t < 0.8 ? 3 : 0, 1.8);
+      g.fillStyle = _bodyFill(g, 5, 2.5, '#e8f6fc', '#7f9fb2'); g.fill();
+      if (t > 0.9) { g.strokeStyle = 'rgba(40,70,90,0.8)'; g.lineWidth = 0.8; g.beginPath(); g.moveTo(4, 0); g.lineTo(-5, 0); g.stroke(); }
+    },
+  },
+  lanternfish: {
+    r: 8, slices: 3, height: 3, frames: 4, fps: 9, rotate: 'heading', shade: 0.3,
+    glow: { c: '91,200,255', r: 7, a: 0.45 },
+    paint(g, t, f) {
+      const p = _dome(t, 0.5, 1);
+      _fishPath(g, 12, 2.8 * p + 0.35, Math.sin(f / 4 * TAU) * 0.5, t > 0.2 && t < 0.8 ? 3 : 0, 2);
+      g.fillStyle = _bodyFill(g, 6, 3, '#34485a', '#0a1018'); g.fill();
+      if (t > 0.3 && t < 0.7) for (let k = 0; k < 4; k++) for (const s of [-1, 1]) {
+        if (_circ(g, 3.5 - k * 2.4, s * 2.2 * p, 0.55)) { g.fillStyle = '#9fe8ff'; g.fill(); }
+      }
+    },
+  },
+  ship: { // the support vessel the sub is launched from (surface intro)
+    r: 150, slices: 6, height: 24, frames: 1, rotate: 'none', shade: 0.35, bakeScale: 0.9,
+    paint(g, t) {
+      const hull = (sc) => {
+        g.beginPath(); g.moveTo(138 * sc, 0); g.quadraticCurveTo(120 * sc, -27 * sc, 80 * sc, -27 * sc);
+        g.lineTo(-128 * sc, -27 * sc); g.lineTo(-136 * sc, -20 * sc); g.lineTo(-136 * sc, 20 * sc); g.lineTo(-128 * sc, 27 * sc);
+        g.lineTo(80 * sc, 27 * sc); g.quadraticCurveTo(120 * sc, 27 * sc, 138 * sc, 0); g.closePath();
+      };
+      if (t < 0.25) { hull(0.96); g.fillStyle = '#7a2a22'; g.fill(); return; }       // antifouling below the waterline
+      if (t < 0.6) { hull(1); g.fillStyle = _bodyFill(g, 120, 27, '#eef2f5', '#9aa6ae'); g.fill(); return; }
+      hull(0.95); g.fillStyle = '#8e989f'; g.fill();                                     // main deck
+      g.strokeStyle = 'rgba(40,46,52,0.6)'; g.lineWidth = 1; g.stroke();
+      if (_circ(g, 104, 0, 16)) { g.fillStyle = '#5d676e'; g.fill(); g.strokeStyle = '#f4f4f0'; g.lineWidth = 1.4; g.stroke(); }
+      g.fillStyle = '#f4f4f0'; g.fillRect(99, -6, 2.4, 12); g.fillRect(107, -6, 2.4, 12); g.fillRect(99, -1.2, 10, 2.4);
+      const cols = ['#c94a32', '#2f6f9e', '#d9a32a', '#3d8a5a'];
+      for (let k = 0; k < 4; k++) { g.fillStyle = cols[k]; g.fillRect(-80 + k * 15, -18, 13, 16); g.fillRect(-80 + k * 15, 2, 13, 16); }
+      if (t > 0.7) { g.fillStyle = _bodyFill(g, 30, 20, '#ffffff', '#c8d0d6'); g.fillRect(10, -20, 60, 40); g.fillStyle = '#1c2a36'; g.fillRect(66, -17, 3, 34); }
+      if (t > 0.9) { g.fillStyle = '#e6ebee'; g.fillRect(28, -13, 36, 26); if (_circ(g, 40, 0, 4)) { g.fillStyle = '#ff8a2a'; g.fill(); } }
+      g.strokeStyle = '#ff8a2a'; g.lineWidth = 3;                                        // stern A-frame that launched the sub
+      g.beginPath(); g.moveTo(-118, -22); g.lineTo(-146, -8); g.lineTo(-146, 8); g.lineTo(-118, 22); g.stroke();
+      for (const s of [-1, 1]) if (_ell(g, -20, s * 24, 9, 3.2)) { g.fillStyle = '#ff7a1a'; g.fill(); } // lifeboats
+    },
+  },
+  buoy: {
+    r: 9, slices: 5, height: 10, frames: 1, rotate: 'none', shade: 0.3,
+    glow: { c: '255,220,120', r: 8, a: 0.0 },
+    paint(g, t, f, i) {
+      const R = t < 0.8 ? 4.6 : 2.4;
+      if (_circ(g, 0, 0, R)) { g.fillStyle = _bodyFill(g, R, R, i % 2 ? '#ffffff' : '#ff4a3a', i % 2 ? '#c8c8c8' : '#9a1a12'); g.fill(); }
+      if (t > 0.99 && _circ(g, 0, 0, 2.4)) { g.fillStyle = '#ffe680'; g.fill(); }
+    },
+  },
+};
+// One eyeball's cross-section at height h (sphere radius R centred at height
+// hc), iris facing +x/up. f: 0 open, 1 half-lidded, 2 shut (a fleshy lid
+// sweeps over the upper half of the sphere from the back).
+function _eyeSlice(g, x, y, h, hc, R, f) {
+  const rr = Math.sqrt(Math.max(0, R * R - (h - hc) * (h - hc)));
+  if (!_circ(g, x, y, rr)) return;
+  g.fillStyle = _bodyFill(g, rr, rr, '#5a2050', '#1a0616'); g.fill();
+  if (h > hc + R * 0.35 && _circ(g, x + R * 0.38, y, rr * 0.55)) { g.fillStyle = '#ff5bdf'; g.fill(); }
+  if (h > hc + R * 0.6 && _circ(g, x + R * 0.45, y, rr * 0.25)) { g.fillStyle = '#fff0fb'; g.fill(); }
+  if (f && h > hc - R * 0.1) {
+    g.save(); _circ(g, x, y, rr); g.clip();
+    const edge = f === 1 ? x + R * 0.15 : x + R + 1;
+    g.fillStyle = _bodyFill(g, rr, rr, '#6a2a5c', '#2a0a24');
+    g.fillRect(x - R - 1, y - R - 1, edge - (x - R - 1), R * 2 + 2);
+    if (f === 2 && h > hc + R * 0.7) { g.strokeStyle = 'rgba(255,91,223,0.8)'; g.lineWidth = 0.6; g.beginPath(); g.moveTo(x + R * 0.1, y - rr); g.lineTo(x + R * 0.1, y + rr); g.stroke(); }
+    g.restore();
+  }
+}
 const _stackCache = {};
 let _stackBakeScale = 0;
 // Bake one stack's slices into an offscreen atlas. Rows: [frames...], flash, (deep).
@@ -3960,7 +4108,7 @@ function bakeStack(id) {
   const d = STACKS[id];
   if (!d) return null;
   if (!_stackBakeScale) _stackBakeScale = Math.min(2, Math.max(1, DPR || 1));
-  const bs = _stackBakeScale;
+  const bs = d.bakeScale ? Math.min(_stackBakeScale, d.bakeScale) : _stackBakeScale;
   const cell = Math.ceil(d.r * 2 * bs);
   const img = d._img; // real art (PNG slice strip) once loaded, else the painted placeholder
   const n = d.slices;
@@ -4172,7 +4320,7 @@ function drawEnemyStack(e) {
   const d = s.d;
   let z = e.z || 0, alpha = 1;
   if (e.dying) { const u = Math.min(1, (e.deathT || 0) / SINK_TIME); z += u * 110; alpha = 1 - u; }
-  const F = s.F, fr = F > 1 ? Math.floor(G.t * (d.fps || 6) + (e.id || 0) * 0.37) % F : 0;
+  const F = s.F, fr = enemyFrame(e, F);
   const ang = stackAngle(d, e);
   if (z > 1 && s.deepRow >= 0) {
     // emerging from the abyss: murk silhouette first, colour fades in near the surface
@@ -4186,6 +4334,270 @@ function drawEnemyStack(e) {
     drawStackAt(s, e.x, e.y, z, ang, e.flashT > 0 && !e.dying ? s.flashRow : fr, alpha);
   }
   return true;
+}
+
+// =========================================================================
+//  WORLD AMBIENCE (v5.1) — start at the surface, sense of motion
+//
+//  • Surface intro: each run opens with the vessel bobbing on a sunlit wave
+//    surface beside its support ship. After INTRO_FLOAT it dives and the
+//    surface plane recedes overhead (same perspective as the stacks: it is a
+//    plane hs px ABOVE the play plane, growing and fading as hs → camera).
+//  • Marine snow: world-anchored specks on several depth layers (parallax),
+//    replacing the old screen-space haze that made moving read as spinning.
+//  • Ambient fish: harmless schools (minnows near the top, lanternfish in the
+//    dark) swimming below the play plane; they scatter from the vessel.
+//  • Wake: propeller bubbles + a fading trail behind the vessel.
+//  None of this touches gameplay state (no collisions, not in G.enemies).
+// =========================================================================
+const INTRO_FLOAT = 1.6;   // s bobbing on the surface
+const INTRO_DIVE = 3.4;    // s for the surface to recede overhead
+const INTRO_END = INTRO_FLOAT + INTRO_DIVE;
+const SHIP_POS = { x: -20, y: -150 };
+const BUOYS = [{ x: 140, y: -40 }, { x: -170, y: 95 }, { x: 75, y: 180 }, { x: 230, y: -210 }];
+const AMB_FISH_CAP = 60;
+
+function introOn() { return !G.skipIntro && G.t < INTRO_END; }
+function introDiveU() { return G.t < INTRO_FLOAT ? 0 : Math.min(1, (G.t - INTRO_FLOAT) / INTRO_DIVE); }
+function surfaceHeight() { const u = introDiveU(); return u * u * (3 - 2 * u) * STACK_CAM_D * 0.88; }
+// weapons stay quiet until the vessel is properly under
+function introWeaponsHeld() { return !G.skipIntro && G.t < INTRO_FLOAT + INTRO_DIVE * 0.45; }
+
+// Tileable wave texture (integer-frequency sines ⇒ seamless), baked once.
+let _surfTex;
+function surfaceTexture() {
+  if (_surfTex !== undefined) return _surfTex;
+  _surfTex = null;
+  try {
+    const N = 256, cv = document.createElement('canvas'); cv.width = cv.height = N;
+    const g = cv.getContext('2d'), im = g.createImageData(N, N), d = im.data;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const u = x / N * TAU, v = y / N * TAU;
+      const h = Math.sin(u * 3 + v * 2) * 0.5 + Math.sin(u * 5 - v * 4 + 1.3) * 0.3 + Math.sin(-u * 2 + v * 7 + 2.1) * 0.25
+        + Math.sin(u * 9 + v + 0.4) * 0.15 + Math.sin(u - v * 3 + 4) * 0.4 + Math.sin(u * 13 - v * 11) * 0.08;
+      const t = Math.min(1, Math.max(0, (h + 1.5) / 3));
+      const crest = Math.pow(Math.max(0, (t - 0.7) / 0.3), 2);
+      const i = (y * N + x) * 4;
+      d[i] = 18 + 50 * t + 190 * crest; d[i + 1] = 104 + 80 * t + 110 * crest; d[i + 2] = 140 + 70 * t + 70 * crest; d[i + 3] = 255;
+    }
+    g.putImageData(im, 0, 0);
+    _surfTex = { cv, ws: 230 }; // world px per tile
+  } catch (e) { _surfTex = null; }
+  return _surfTex;
+}
+
+// The water surface as a plane hs px above the play plane, plus what floats on it.
+function drawSurface(alpha) {
+  if (alpha <= 0.01) return;
+  const hs = surfaceHeight(), k = STACK_CAM_D / (STACK_CAM_D - hs), rc = rawCtx;
+  const cx = W / 2 + (G._shx || 0), cy = H / 2 + (G._shy || 0);
+  const tx = cx - G.cam.x * k, ty = cy - G.cam.y * k - hs * STACK_TILT;
+  const x0 = -tx / k, x1 = (W - tx) / k, y0 = -ty / k, y1 = (H - ty) / k;
+  rc.setTransform(DPR * k, 0, 0, DPR * k, DPR * tx, DPR * ty);
+  const tex = surfaceTexture();
+  rc.globalAlpha = alpha;
+  if (!tex) { rc.fillStyle = '#2a9ec0'; rc.fillRect(x0, y0, x1 - x0, y1 - y0); }
+  else {
+    const S = tex.ws, N = tex.cv.width;
+    if (tex.pat === undefined) {
+      tex.pat = null;
+      try { const pt = rc.createPattern(tex.cv, 'repeat'); if (pt && pt.setTransform && typeof DOMMatrix !== 'undefined') tex.pat = pt; } catch (e) { /* tile fallback */ }
+    }
+    for (let layer = 0; layer < 2; layer++) { // two drifting copies interfere like real chop
+      const ox = (G.t * (layer ? -11 : 15)) % S, oy = (G.t * (layer ? 13 : 6)) % S;
+      rc.globalAlpha = alpha * (layer ? 0.42 : 1);
+      if (tex.pat) { // one seamless fill per layer
+        tex.pat.setTransform(new DOMMatrix([S / N, 0, 0, S / N, ox, oy]));
+        rc.fillStyle = tex.pat; rc.fillRect(x0, y0, x1 - x0, y1 - y0);
+      } else {
+        for (let ix = Math.floor((x0 - ox) / S); ix * S + ox < x1; ix++)
+          for (let iy = Math.floor((y0 - oy) / S); iy * S + oy < y1; iy++)
+            rc.drawImage(tex.cv, ix * S + ox, iy * S + oy, S + 0.6, S + 0.6);
+      }
+    }
+  }
+  // sun glints: world-anchored sparkles that twinkle
+  rc.fillStyle = '#ffffff';
+  for (let i = 0; i < 46; i++) {
+    const gx = SHIP_POS.x + (_hash(i, 7, 1) - 0.5) * 900, gy = SHIP_POS.y + 150 + (_hash(i, 9, 2) - 0.5) * 1300;
+    const tw = Math.sin(G.t * (3 + _hash(i, 3, 3) * 4) + i * 1.7);
+    if (tw < 0.55) continue;
+    rc.globalAlpha = alpha * (tw - 0.55) * 1.8;
+    const s = 1.2 + _hash(i, 5, 4) * 1.8;
+    rc.fillRect(gx - s, gy - s * 0.3, s * 2, s * 0.6);
+  }
+  // the support ship and marker buoys ride on the surface plane
+  const ship = getStack('ship'), buoy = getStack('buoy');
+  if (ship) drawStackAt(ship, SHIP_POS.x, SHIP_POS.y + Math.sin(G.t * 0.8) * 1.5, -hs, Math.sin(G.t * 0.6) * 0.012, 0, alpha, 'high');
+  if (buoy) for (const b of BUOYS) drawStackAt(buoy, b.x, b.y + Math.sin(G.t * 1.7 + b.x) * 1.2, -hs, Math.sin(G.t * 1.3 + b.y) * 0.3, 0, alpha, 'high');
+  stackEnd();
+}
+// Foam collar around the vessel while it floats.
+function drawFloatFoam(p) {
+  for (let r = 0; r < 3; r++) {
+    const ph = (G.t * 0.9 + r / 3) % 1;
+    ctx.strokeStyle = `rgba(235,250,255,${0.55 * (1 - ph)})`;
+    ctx.lineWidth = 1.6 * (1 - ph) + 0.4;
+    ctx.beginPath(); ctx.ellipse(p.x, p.y, 20 + ph * 22, 11 + ph * 16, p.lastMoveAngle || 0, 0, TAU); ctx.stroke();
+  }
+}
+
+// ---- marine snow ----
+function _hash(x, y, i) {
+  let h = (x * 374761393 + y * 668265263 + i * 1442695041) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+// z = depth below the play plane (negative = between plane and camera)
+const SNOW_LAYERS = [
+  { z: 520, T: 150, n: 3, s: 1.3, a: 0.45, dx: 3, dy: 1.2 },
+  { z: 240, T: 130, n: 2, s: 1.6, a: 0.6, dx: 5, dy: 2 },
+  { z: 70, T: 120, n: 2, s: 1.9, a: 0.7, dx: 7, dy: 3 },
+];
+const SNOW_NEAR = { z: -330, T: 210, n: 1, s: 3.4, a: 0.28, dx: 14, dy: 5 };
+function drawSnowLayer(L, r, g, b, alphaMul) {
+  const k = STACK_CAM_D / (STACK_CAM_D + L.z), rc = rawCtx;
+  const cx = W / 2 + (G._shx || 0), cy = H / 2 + (G._shy || 0) + L.z * STACK_TILT;
+  const hw = W / 2 / k + 8, hh = H / 2 / k + 8;
+  const ox = G.t * L.dx, oy = G.t * L.dy;
+  const tx0 = Math.floor((G.cam.x - hw - ox) / L.T), tx1 = Math.floor((G.cam.x + hw - ox) / L.T);
+  const ty0 = Math.floor((G.cam.y - hh - oy) / L.T), ty1 = Math.floor((G.cam.y + hh - oy) / L.T);
+  rc.setTransform(DPR, 0, 0, DPR, 0, 0);
+  rc.fillStyle = `rgb(${r},${g},${b})`;
+  for (let tx = tx0; tx <= tx1; tx++) for (let ty = ty0; ty <= ty1; ty++) for (let i = 0; i < L.n; i++) {
+    const hx = _hash(tx, ty, i * 3 + 1), hy = _hash(tx, ty, i * 3 + 2), hz = _hash(tx, ty, i * 3 + 3);
+    const sx = cx + ((tx + hx) * L.T + ox - G.cam.x) * k, sy = cy + ((ty + hy) * L.T + oy - G.cam.y) * k;
+    const sz = L.s * k * (0.55 + hz * 0.9);
+    rc.globalAlpha = L.a * alphaMul * (0.45 + hz * 0.55);
+    if (L.z < 0) { rc.beginPath(); rc.arc(sx, sy, sz / 2, 0, TAU); rc.fill(); } // near specks are big: round them
+    else rc.fillRect(sx - sz / 2, sy - sz / 2, sz, sz);
+  }
+}
+function snowColour() {
+  const d = lerpDepth(DEPTH_DARK, G.t)[0];
+  return [Math.round(200 - 70 * d), Math.round(235 - 75 * d), Math.round(255 - 60 * d), 1 - d * 0.35];
+}
+function drawSnowFar() {
+  const [r, g, b, a] = snowColour();
+  for (const L of SNOW_LAYERS) drawSnowLayer(L, r, g, b, a);
+  rawCtx.globalAlpha = 1;
+}
+function drawSnowNear() {
+  const [r, g, b, a] = snowColour();
+  drawSnowLayer(SNOW_NEAR, r, g, b, a);
+  rawCtx.globalAlpha = 1;
+}
+
+// ---- ambient fish schools ----
+function spawnSchool(near) {
+  const p = G.player, deep = currentZone().idx >= 2;
+  const z = deep ? rand(60, 230) : rand(30, 180);
+  const k = STACK_CAM_D / (STACK_CAM_D + z);
+  // new schools appear ahead of the vessel when it is moving, so it swims past them
+  const mv = Math.hypot(p.vx, p.vy) > 40;
+  const a = mv ? Math.atan2(p.vy, p.vx) + rand(-0.8, 0.8) : rand(0, TAU);
+  const dist = near ? rand(70, 220) : (Math.hypot(W, H) / 2 + 50) / k;
+  const s = {
+    x: p.x + Math.cos(a) * dist, y: p.y + Math.sin(a) * dist, z,
+    dir: a + Math.PI + rand(-0.9, 0.9), spd: rand(26, 46),
+    type: deep ? 'lanternfish' : 'minnow', dead: false,
+  };
+  const n = deep ? Math.floor(rand(3, 7)) : Math.floor(rand(6, 12));
+  for (let i = 0; i < n && G.ambFish.length < AMB_FISH_CAP; i++) {
+    G.ambFish.push({ s, ox: rand(-30, 30), oy: rand(-20, 20), x: s.x + rand(-30, 30), y: s.y + rand(-20, 20),
+      z: z + rand(-12, 12), vx: 0, vy: 0, ang: s.dir, ac: rand(0, 6) });
+  }
+  G.schools.push(s);
+}
+function updateAmbient(dt) {
+  const p = G.player; if (!p) return;
+  if (!G.schools) { G.schools = []; G.ambFish = []; }
+  const idx = currentZone().idx;
+  const want = [4, 3, 2, 2, 1][Math.min(4, idx)];
+  for (const s of G.schools) {
+    const k = STACK_CAM_D / (STACK_CAM_D + s.z);
+    if (Math.hypot(s.x - p.x, s.y - p.y) > (Math.hypot(W, H) / 2 + 160) / k * 1.35) s.dead = true;
+    s.dir += Math.sin(G.t * 0.4 + s.z) * dt * 0.5;
+    s.x += Math.cos(s.dir) * s.spd * dt; s.y += Math.sin(s.dir) * s.spd * dt;
+  }
+  if (G.schools.some(s => s.dead)) {
+    G.schools = G.schools.filter(s => !s.dead);
+    G.ambFish = G.ambFish.filter(f => !f.s.dead);
+  }
+  if (G.schools.length < want && G.ambFish.length < AMB_FISH_CAP - 4) spawnSchool(G.t < 1);
+  // the moment the vessel slips under: a ring of churned bubbles
+  if (!G._dove && !G.skipIntro && G.t >= INTRO_FLOAT && G.t < INTRO_END) {
+    G._dove = true;
+    for (let i = 0; i < 26 && G.particles.length < CAPS.particles * 0.75; i++) {
+      const a = rand(0, TAU), r = rand(8, 26), s = rand(20, 70);
+      pushParticle({ x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r, vx: Math.cos(a) * s, vy: Math.sin(a) * s,
+        life: rand(0.6, 1.3), age: 0, color: 'rgba(225,248,255,0.8)', size: rand(1, 2.6), ambient: true });
+    }
+  }
+  const co = (a) => Math.cos(a), si = (a) => Math.sin(a);
+  for (const f of G.ambFish) {
+    const s = f.s, c = co(s.dir), sn = si(s.dir);
+    const tx = s.x + f.ox * c - f.oy * sn, ty = s.y + f.ox * sn + f.oy * c;
+    let dvx = (tx - f.x) * 1.6 + c * s.spd, dvy = (ty - f.y) * 1.6 + sn * s.spd;
+    const dx = f.x - p.x, dy = f.y - p.y, d = Math.hypot(dx, dy) || 1;
+    if (d < 130) { const push = (1 - d / 130) * 260; dvx += dx / d * push; dvy += dy / d * push; } // scatter
+    const m = Math.hypot(dvx, dvy), max = 150;
+    if (m > max) { dvx *= max / m; dvy *= max / m; }
+    f.vx += (dvx - f.vx) * Math.min(1, dt * 4); f.vy += (dvy - f.vy) * Math.min(1, dt * 4);
+    f.x += f.vx * dt; f.y += f.vy * dt;
+    const sp = Math.hypot(f.vx, f.vy);
+    if (sp > 4) f.ang = Math.atan2(f.vy, f.vx);
+    f.ac += dt * (6 + sp * 0.12);
+  }
+}
+function drawAmbientFish() {
+  if (!G.ambFish || !G.ambFish.length) return;
+  let drew = false;
+  for (const f of G.ambFish) {
+    const s = getStack(f.s.type); if (!s) break;
+    const k = STACK_CAM_D / (STACK_CAM_D + f.z);
+    const sx = W / 2 + (f.x - G.cam.x) * k, sy = H / 2 + (f.y - G.cam.y) * k;
+    if (sx < -20 || sx > W + 20 || sy < -20 || sy > H + 30) continue;
+    drawStackAt(s, f.x, f.y, f.z, f.ang, Math.floor(f.ac) % s.F, Math.max(0.2, 1 - f.z / 420), 'low');
+    drew = true;
+  }
+  if (drew) stackEnd();
+}
+
+// ---- vessel wake ----
+function updateWake(p, dt) {
+  const spd = Math.hypot(p.vx, p.vy);
+  p._pc = (p._pc || 0) + dt * (3 + 15 * Math.min(1, spd / 170)); // propeller frames idle slow, spin up with speed
+  if (!p.trail) { p.trail = []; p._trailT = 0; p._wakeT = 0; }
+  p._trailT -= dt;
+  if (p._trailT <= 0) {
+    p._trailT = 0.05;
+    if (spd > 30) p.trail.push({ x: p.x - Math.cos(p.lastMoveAngle) * 14, y: p.y - Math.sin(p.lastMoveAngle) * 14, t: G.t });
+    while (p.trail.length && (p.trail.length > 22 || G.t - p.trail[0].t > 1.1)) p.trail.shift();
+  }
+  if (spd < 30 || G.t < INTRO_FLOAT) return;
+  p._wakeT -= dt;
+  while (p._wakeT <= 0) {
+    p._wakeT += 0.05 * 175 / Math.max(60, spd);
+    if (G.particles.length >= CAPS.particles * 0.75) break; // never crowd out hit sparks
+    const a = p.lastMoveAngle, side = rand(-1, 1);
+    pushParticle({
+      x: p.x - Math.cos(a) * 21 - Math.sin(a) * side * 3, y: p.y - Math.sin(a) * 21 + Math.cos(a) * side * 3,
+      vx: -Math.cos(a) * rand(20, 55) - Math.sin(a) * side * 18, vy: -Math.sin(a) * rand(20, 55) + Math.cos(a) * side * 18,
+      life: rand(0.45, 0.95), age: 0, color: 'rgba(215, 245, 255, 0.75)', size: rand(0.7, 1.9), ambient: true,
+    });
+  }
+}
+function drawWakeTrail(p) {
+  const tr = p.trail; if (!tr || tr.length < 2) return;
+  ctx.lineCap = 'round';
+  for (let i = 1; i < tr.length; i++) {
+    const a = tr[i - 1], b = tr[i], age = G.t - b.t;
+    const f = Math.max(0, 1 - age / 1.1);
+    ctx.strokeStyle = `rgba(190,235,255,${0.16 * f})`;
+    ctx.lineWidth = 1 + (1 - f) * 7; // spreads as it ages
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
 }
 
 // =========================================================================
@@ -4231,8 +4643,11 @@ function render() {
     ctx.globalCompositeOperation = 'screen';
     for (let i = 0; i < 18; i++) {
       const spd = 0.07 + (i % 5) * 0.020;
-      const cx = ((Math.sin(G.t * spd + i * 1.618) * 0.44 + 0.5)) * W;
-      const cy = ((Math.cos(G.t * spd * 0.73 + i * 2.094) * 0.44 + 0.5)) * H;
+      // anchored to the world at 0.6× parallax so moving reads as moving
+      const cwx = (Math.sin(G.t * spd + i * 1.618) * 0.44 + 0.5) * (W + 160) - camx * 0.6;
+      const cwy = (Math.cos(G.t * spd * 0.73 + i * 2.094) * 0.44 + 0.5) * (H + 160) - camy * 0.6;
+      const cx = ((cwx % (W + 160)) + W + 160) % (W + 160) - 80;
+      const cy = ((cwy % (H + 160)) + H + 160) % (H + 160) - 80;
       const r = 28 + Math.sin(G.t * 0.55 + i * 1.1) * 14;
       const bright = (0.35 + Math.abs(Math.sin(G.t * 0.9 + i * 2.5)) * 0.45) * causticA;
       if (bright < 0.004) continue;
@@ -4246,16 +4661,8 @@ function render() {
     ctx.restore();
   }
 
-  // depth haze particles — color and density adapt to depth
-  const [hR, hG, hB] = [Math.min(255, bgCR * 2 + 30), Math.min(255, bgCG * 2 + 40), Math.min(255, bgCB * 2 + 60)];
-  const hazeA = Math.max(0.02, 0.12 - darkness * 0.10);
-  for (let i = 0; i < 30; i++) {
-    const pt = G.t * 0.1 + i * 31.5;
-    const x = ((Math.sin(pt * 0.7 + i) * 0.5 + 0.5) * W);
-    const y = ((Math.cos(pt * 0.5 + i * 1.3) * 0.5 + 0.5) * H);
-    ctx.fillStyle = `rgba(${hR},${hG},${hB},${hazeA * (0.5 + (i % 3) * 0.25)})`;
-    ctx.beginPath(); ctx.arc(x, y, 1 + (i % 3), 0, Math.PI * 2); ctx.fill();
-  }
+  // marine snow — world-anchored specks on parallax depth layers (motion cue)
+  drawSnowFar();
 
   ctx.save();
   ctx.translate(W / 2 - camx + sx, H / 2 - camy + sy);
@@ -4269,6 +4676,12 @@ function render() {
     ctx.beginPath(); ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2); ctx.fill();
   }
   ctx.globalAlpha = 1;
+
+  // harmless fish schools swimming below the plane
+  drawAmbientFish();
+  // while bobbing at the surface, the sea surface hides everything below it
+  const floating = introOn() && G.t < INTRO_FLOAT;
+  if (floating) drawSurface(0.94);
 
   // creatures still below the play plane (rising from the abyss) draw UNDER
   // everything that lives on the plane — pickups, effects, other enemies.
@@ -4714,7 +5127,9 @@ function render() {
   }
   ctx.globalAlpha = 1;
 
-  // player
+  // wake + player
+  if (floating) drawFloatFoam(p);
+  drawWakeTrail(p);
   drawPlayer(ctx, p);
 
   // shield ring (drawn in world space around player, independent of invuln flicker)
@@ -4729,6 +5144,11 @@ function render() {
     ctx.globalAlpha = 1;
     ctx.restore();
   }
+
+  // the dive: the surface recedes overhead, growing and fading as it rises
+  if (introOn() && !floating) drawSurface(0.94 * Math.pow(1 - introDiveU(), 1.4));
+  // a few large, near specks between the plane and the camera
+  if (!floating) { drawSnowNear(); stackEnd(); }
 
   // damage bursts (numbers) — can be turned off in options
   ctx.font = "bold 12px 'Share Tech Mono', monospace";
@@ -4803,6 +5223,13 @@ function render() {
       const lx = e.x + Math.cos(e.angle) * 22, ly = e.y + Math.sin(e.angle) * 22;
       addLight(W / 2 + sx + (lx - camx) * k, H / 2 + sy + (ly - camy) * k, 48, 0.6 * (1 - (e.z || 0) / RISE_DEPTH * 0.5));
     }
+  }
+
+  // Lanternfish schools — tiny cold lights drifting below
+  if (G.ambFish) for (const f of G.ambFish) {
+    if (f.s.type !== 'lanternfish') continue;
+    const k = STACK_CAM_D / (STACK_CAM_D + f.z);
+    addLight(screenPx + (f.x - camx) * k, screenPy + (f.y - camy) * k + f.z * STACK_TILT, 16 * k, 0.3);
   }
 
   // XP gems — bioluminescent spheres; clusters illuminate the water
@@ -4976,9 +5403,10 @@ function drawPlayer(ctx, p) {
   if (stacksOn()) {
     const s = getStack('vessel');
     if (s) {
-      const moving = Math.abs(p.vx) + Math.abs(p.vy) > 20;
-      const fr = moving ? Math.floor(G.t * 14) % s.F : 0;
-      drawStackAt(s, p.x, p.y, 0, p.lastMoveAngle || 0, p.flashT > 0 ? s.flashRow : fr, 1, 'high');
+      const fr = Math.floor(p._pc || 0) % s.F; // propeller clock (updateWake)
+      const bob = introOn() && G.t < INTRO_FLOAT ? -2 - Math.sin(G.t * 2.4) * 1.5 : 0;
+      drawStackAt(s, p.x, p.y, bob, (p.lastMoveAngle || 0) + (bob ? Math.sin(G.t * 1.7) * 0.05 : 0),
+        p.flashT > 0 ? s.flashRow : fr, 1, 'high');
       stackEnd();
       return;
     }
@@ -5475,6 +5903,7 @@ const OPTIONS = Object.assign({
   reducedMotion: false, // fewer particles, no shake (accessibility / low-end)
   startWeapon: 'sonar_pulse', // which weapon the vessel launches with
   renderer: 'layered',  // 'layered' (sprite stacks) | 'classic' (original vector)
+  surfaceIntro: true,   // open each run at the surface beside the support ship, then dive
   stackQuality: 'auto', // creature detail: auto | high | med | low (see STACK_TIERS)
 }, SAVE.options || {});
 // Applied per-run at startGame (gameplay-affecting options). Render-affecting
@@ -5526,6 +5955,8 @@ function startGame() {
   // Carry the active stage's stored best into the in-run display value.
   G.best = SAVE.best[activeStage().id] || 0;
   G.player = makePlayer();
+  G.schools = []; G.ambFish = []; G._dove = false;
+  G.skipIntro = OPTIONS.surfaceIntro === false;
   applyOptionsToRun();
   try { bakeAllStacks(); } catch (e) { /* stacks fall back to vector per type */ }
   hideAllScreens();
@@ -5647,6 +6078,7 @@ const OPTION_SCHEMA = [
   { key: 'screenShake', name: 'Screen Shake', desc: 'Camera kick on impacts.', type: 'toggle' },
   { key: 'damageNumbers', name: 'Damage Numbers', desc: 'Floating hit values.', type: 'toggle' },
   { key: 'reducedMotion', name: 'Reduced Motion', desc: 'Fewer particles, no shake.', type: 'toggle' },
+  { key: 'surfaceIntro', name: 'Surface Launch', desc: 'Start each dive at the surface by the ship.', type: 'toggle' },
   {
     key: 'lightIntensity', name: 'Beam Intensity', desc: 'Flashlight / darkness brightness.', type: 'cycle',
     values: [0.7, 1, 1.3], labels: ['DIM', 'NORMAL', 'BRIGHT'],
@@ -5818,7 +6250,8 @@ function loop(now) {
         const powerScale = Math.min(2.3, 0.75 + (maxLvl - 1) * 0.45);
         // powerScale: lvl1=0.75 (trickle), lvl2=1.20, lvl3=1.65, lvl4=2.10 (earned intensity)
         const timeNudge  = Math.min(1.3, 1 + G.t / 1200); // barely grows — mastery is the driver
-        const spawnMult  = G.t < 8 ? 0.50 : powerScale * timeNudge * activeStage().spawnMult;
+        const spawnMult  = introOn() && G.t < INTRO_FLOAT + INTRO_DIVE * 0.5 ? 0
+                         : G.t < 8 ? 0.50 : powerScale * timeNudge * activeStage().spawnMult;
         G.spawnT += dt * z.spawnRate * spawnMult;
         while (G.spawnT > 1) {
           G.spawnT -= 1;
@@ -5859,6 +6292,7 @@ function loop(now) {
       safeCall('updateChests', () => updateChests(dt));
       safeCall('updateParticles', () => updateParticles(dt));
       safeCall('ambientParticles', () => ambientParticles(dt));
+      safeCall('updateAmbient', () => updateAmbient(dt));
       safeCall('updateHUD', () => updateHUD());
     }
 
@@ -5895,7 +6329,7 @@ if (typeof window !== 'undefined' && window.__avExpose) {
   window.__av = {
     G, CAPS, WEAPONS, EVOLUTIONS, ARTIFACTS, PASSIVES, ENEMIES, ZONES,
     STAGES, SAVE, OPTIONS, CONTENT_ISSUES, SPRITES, startGame, makePlayer, stageClear, activeStage, damagePlayer, getEvolution, levelUp,
-    input, render, spawnEnemyAt, killEnemy, grid, STACKS, getStack, spawnEnemy, spawnBoss,
+    input, render, spawnEnemyAt, killEnemy, grid, STACKS, getStack, spawnEnemy, spawnBoss, updateAmbient,
     // Art template: the placeholder's raw slices (no shading/glow) as a PNG
     // data URL in the exact strip layout STACKS[id].src expects, at `scale`
     // px per world px. Used by test/export-stack-templates.mjs.

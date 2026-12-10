@@ -44,20 +44,28 @@ anglerfish: { src: 'assets/stacks/anglerfish.png', r: 34, slices: 16, height: 26
 slice to the top) and `fps` describe the stack. If your art needs more slices
 or a different footprint, change them; the strip just has to match.
 
-| id | creature | slices | frames | cell (world px) | stack height | rises from depth |
-|---|---|---|---|---|---|---|
-| `small_fish` | Glassfin | 6 | 4 | 30 | 6 | |
-| `crab` | Carapace | 8 | 2 | 42 | 10 | |
-| `jelly` | Drift Bell | 12 | 4 | 44 | 18 | |
-| `squid` | Inkmind | 8 | 4 | 42 | 9 | |
-| `wreck_drone` | Wreck Drone | 10 | 1 | 44 | 11 | |
-| `tentacle` | Reaching Arm | 16 | 4 | 54 | 40 | 60% of spawns |
-| `eye_cluster` | Witness Cluster | 10 | 1 | 38 | 12 | |
-| `small_eye` | Witness | 7 | 1 | 22 | 12 | |
-| `anglerfish` | Lanternjaw | 16 | 2 | 68 | 26 | 75% of spawns |
-| `void_maw` | Void Maw | 10 | 1 | 52 | 12 | |
-| `leviathan` | Leviathan Mote | 18 | 1 | 92 | 34 | always (boss) |
-| `vessel` | player sub | 12 | 2 | 50 | 15 | |
+| id | creature | slices | frames | cell (world px) | stack height | animation (v5.1) | rises from depth |
+|---|---|---|---|---|---|---|---|
+| `small_fish` | Glassfin | 6 | 6 | 30 | 6 | tail sweep + body yaw | |
+| `crab` | Carapace | 8 | 4 | 42 | 10 | leg scuttle, pincers snap | |
+| `jelly` | Drift Bell | 12 | 6 | 44 | 18 | bell contracts, tentacles trail | |
+| `squid` | Inkmind | 8 | 6 | 42 | 9 | jet cycle: squeeze = lunge (gameplay-coupled) | |
+| `wreck_drone` | Wreck Drone | 10 | 3 | 44 | 11 | thruster burn, eye pulse (+ exhaust puffs) | |
+| `tentacle` | Reaching Arm | 16 | 6 | 54 | 40 | searching sway, tip curls | 60% of spawns |
+| `eye_cluster` | Witness Cluster | 10 | 3 | 38 | 12 | blink: 0 open, 1 half, 2 shut | |
+| `small_eye` | Witness | 7 | 3 | 22 | 12 | blink: 0 open, 1 half, 2 shut | |
+| `anglerfish` | Lanternjaw | 16 | 4 | 68 | 26 | jaw gape, lure bob, tail | 75% of spawns |
+| `void_maw` | Void Maw | 10 | 4 | 52 | 12 | mouth dilates (and spins) | |
+| `leviathan` | Leviathan Mote | 18 | 2 | 92 | 34 | jaws part, eyes flare | always (boss) |
+| `vessel` | player sub | 12 | 4 | 50 | 15 | propeller (speed-driven) | |
+| `minnow` | ambient school fish | 3 | 4 | 14 | 2.5 | tail flick | (harmless scenery) |
+| `lanternfish` | ambient deep fish | 3 | 4 | 16 | 3 | tail flick, photophores | (harmless scenery) |
+| `ship` | surface support vessel | 6 | 1 | 300 | 24 | — | (surface intro) |
+| `buoy` | surface marker buoy | 5 | 1 | 18 | 10 | — | (surface intro) |
+
+Frames are rows of the strip, top to bottom. Most types loop their rows on a
+per-creature clock that runs faster when the creature swims harder; blink types
+(`anim: 'blink'`) hold row 0 and flick through 1→2→1 on a random timer.
 
 **Slice budget.** More slices look smoother on tall creatures but cost more
 to draw: each slice is one image draw per creature per frame at High detail.

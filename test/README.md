@@ -68,6 +68,7 @@ not part of `check.sh`. Handy for eyeballing UI changes without a device.
 | `node test/bench.mjs [label]` | Renderer cost in real Chromium: classic vs layered high/med/low at 0/60/150/300 on-screen enemies. `AV_GPU=1` uses the GPU raster path. `AV_ONLY="layered:med"` limits configs. |
 | `node test/showcase.mjs [gameTime] [tier]` | Screenshots every creature stack (`test/shots/stack-lineup-<tier>.png`) and a rising sequence (`stack-rising.png`). |
 | `node test/export-stack-templates.mjs [scale]` | Writes paint-over art templates to `assets/stacks/templates/`. |
+| `node test/intro-shots.mjs` | Plays the surface launch in Chromium; writes `test/shots/intro-*.png` (float, dive, under water with wake, deep zone with animated enemies). `AV_DPR=2` for retina shots. |
 | `node test/sim.mjs [runs] [stage] [w1,w2]` | Balance bot: seeded real runs per starting weapon; survival, clear rate, level, kills, first evolution. Node only. |
 
-The smoke test also asserts the rise mechanic: a boss spawns submerged, can't be targeted, damaged or deal damage while below the plane, and then surfaces.
+The smoke test also asserts the surface launch (no spawns or weapon fire while at the surface, the dive starts, weapons come online after), that ambient fish exist and stay within their 60-fish budget, and that moving leaves a wake. It also asserts the rise mechanic: a boss spawns submerged, can't be targeted, damaged or deal damage while below the plane, and then surfaces.

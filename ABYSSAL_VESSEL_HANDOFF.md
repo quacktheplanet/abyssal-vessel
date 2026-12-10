@@ -2,7 +2,7 @@
 
 A handoff for picking up development of **Abyssal Vessel** in a fresh session (Claude Code, GitHub, or otherwise). Read this top to bottom once; it covers what the game is, how it's built, every system, the dev/test workflow, the current state, known issues, and the roadmap.
 
-**Current version:** v5.0
+**Current version:** v5.1
 **Format:** a single self-contained HTML file (`index.html`) — HTML + CSS + one inline `<script>`. No build step, no dependencies, no external assets. Open it in a browser and it runs. A committed headless test harness lives in `test/` (Node, no browser needed).
 
 > **v5.0 (Dec 2026):** merged the two lines that had diverged from v3.2 (`main` v3.3–v3.16 lighting/spawn work + the v4.0–v4.3 stage/test/sprite branch), replaced the default renderer with **layered sprite stacks**, and made the big creatures **rise from the depths**. See §4c. Assets are optional (`assets/`), so serve over HTTP or Pages, not `file://`, to see real art.
@@ -259,6 +259,17 @@ What this means:
 
 ### Balance bot (`node test/sim.mjs [runs] [stageIdx] [weapon,...]`)
 It plays real seeded runs headlessly: kites threats, collects XP, plans evolution pairs, and takes the first artifact. It reports median survival, clear rate, level, kills and first-evolution time per starting weapon. On v5.0 stage I with 3 runs each, the overall clear rate is about 46%. Bioelectric, coral, thermal, orbital and drone starts trail; the sample is small, so confirm with more runs or real play. Evolutions usually land at 6–9 min or not at all by 10 min.
+
+## 4d. v5.1: surface launch, motion cues, creature animation
+
+All of it lives in the **WORLD AMBIENCE** block just above the RENDER banner, plus the enemy animation helpers next to `updateEnemies`. None of it touches gameplay state except the intro gates and the squid jet.
+
+- **Surface launch:** for `INTRO_FLOAT` (1.6 s) the vessel bobs on a sunlit wave surface beside the support ship (`ship` stack at `SHIP_POS`) and marker buoys. Then, over `INTRO_DIVE` (3.4 s), the surface becomes a plane `surfaceHeight()` px *above* the play plane, moving toward the camera with the same projection as the stacks, so it grows and fades overhead. The wave surface is a tileable 256 px texture baked once, filled as a `createPattern` (two drifting layers). Spawning is off until half-way through the dive and weapons stay quiet until 45% (`introWeaponsHeld`). `G.skipIntro` / Options → Surface Launch turns it off.
+- **Marine snow** replaces the old screen-space haze, which moved with the camera and made steering read as spinning on the spot. Specks are hashed per world tile (`_hash`), so there is no state and no allocation, on three layers below the plane (z 520/240/70) and one sparse near layer between the plane and the camera (z −330). Each layer uses the stack projection, so it parallaxes correctly. Caustics are also world-anchored now (0.6× parallax).
+- **Ambient fish:** `G.schools` / `G.ambFish` (cap `AMB_FISH_CAP` = 60). Minnows are shallow and lanternfish deep (zone ≥ 2; they add small lights to the light map). Schools spawn off-screen (ahead of the vessel when it's moving), swim slowly, scatter from the vessel within 130 px, and despawn when far away. They're drawn through the 'low' pose cache, one drawImage per fish. They are not enemies: no grid, no collisions, no XP.
+- **Wake:** `updateWake` emits stern bubbles scaled by speed (only while particles are under 75% of the cap, so hit sparks are never crowded out) and keeps `p.trail`, drawn as a widening, fading line. `p._pc` is the propeller frame clock.
+- **Creature animation:** every stack type now has 2–6 frames (see the table in `assets/README.md`). `animateEnemy()` advances a per-enemy clock `e._ac` at `fps × (0.55 + 0.6 × speed ratio)`, and `enemyFrame()` picks the row. Blink types use a random timer. Two cases couple to gameplay: squid (`jet: true`) move at `0.4 + 1.9·max(0, sin(phase))` × speed, which averages about 1×, with a pink puff each cycle (`enemyPuff`) and a muzzle puff when firing; drones (`sputter: true`) puff exhaust at random.
+- **Perf:** ambience adds nothing measurable. On CPU raster at 390×844@2x, the 0-enemy render is about 13 ms, and the low tier is 30 ms at 300 enemies; `test/bench.mjs` now includes schools and a wake trail.
 
 ## 5. Dev & test workflow
 

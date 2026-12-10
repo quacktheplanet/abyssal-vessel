@@ -59,6 +59,8 @@ const results = await page.evaluate(async ({ COUNTS }) => {
       av.G.t = 40;          // twilight: partially lit, darkness map active
       const p = av.G.player;
       p.weapons = [];
+      if (av.updateAmbient) for (let i = 0; i < 4; i++) av.updateAmbient(0.016); // fish schools on screen too
+      p.vx = 160; p.trail = Array.from({ length: 20 }, (_, i) => ({ x: p.x - (20 - i) * 8, y: p.y, t: av.G.t - (20 - i) * 0.05 }));
       let seed = 1; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
       for (let i = 0; i < N; i++) {
         const e = av.spawnEnemyAt(mix[i % mix.length], p.x + (rnd() - 0.5) * 380, p.y + (rnd() - 0.5) * 800);
