@@ -12,4 +12,5 @@ process.on('message', (scn) => {
   res.scn = scn;
   process.send(res);
 });
+process.on('disconnect', () => process.exit(0)); // parent gone: don't linger
 process.send({ ready: true });

@@ -21,8 +21,7 @@
 //   vis      average enemies on screen (target: rises with depth, never ~0)
 //   dmg/min  hull damage taken per minute; heal/min what came back
 //   kills/min
-import { fork } from 'node:child_process';
-import os from 'node:os';
+import { runAll } from './lab/pool.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -101,31 +100,13 @@ function suite(name) {
     for (const [k, lo] of Object.entries(builds)) for (let T = 60; T <= 1200; T += 60)
       seeds(s => S.push({ group: `curve/${k}@${String(T).padStart(4, '0')}`, mode: 'forced', startT: T, seed: s, dur: 60, loadout: lo }));
   }
-  S.forEach((x, i) => { x.id = `${x.group}#${x.seed}`; x.idx = i; if (TUNE) x.tune = TUNE; });
+  S.forEach((x) => { x.id = `${x.group}#${x.seed}`; if (TUNE) x.tune = TUNE; });
   return S;
 }
 function evos2(evo) { // a second, different evolution to pair with (late-game kit)
   const i = EVOS.findIndex(e => e[0] === evo);
   for (let k = 1; k < EVOS.length; k++) { const o = EVOS[(i + k) % EVOS.length]; if (!o.slice(1).some(w => EVOS[i].slice(1).includes(w))) return o[0]; }
   return EVOS[(i + 1) % EVOS.length][0];
-}
-
-async function runAll(scns) {
-  const N = Math.max(1, Math.min(os.cpus().length, 8));
-  const results = new Array(scns.length);
-  let next = 0, done = 0;
-  const t0 = Date.now();
-  await Promise.all(Array.from({ length: N }, () => new Promise((resolve) => {
-    const w = fork(path.join(here, 'lab', 'worker.mjs'), [], { stdio: ['ignore', 'inherit', 'inherit', 'ipc'] });
-    const feed = () => { if (next >= scns.length) { w.kill(); resolve(); return; } w.send(scns[next++]); };
-    w.on('message', (m) => {
-      if (m.ready) return feed();
-      results[m.scn.idx] = m; done++;
-      if (done % 50 === 0) process.stderr.write(`  ${done}/${scns.length} (${Math.round((Date.now() - t0) / 1000)}s)\n`);
-      feed();
-    });
-  })));
-  return results;
 }
 
 const med = (a) => { const s = a.filter(v => v != null).sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
