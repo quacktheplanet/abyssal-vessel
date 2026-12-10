@@ -2,7 +2,7 @@
 
 A deep-sea survivor-like (Vampire Survivors / Magic Survival genre) built for mobile/touch. Pilot a modular abyssal vessel through five depth zones, auto-fire weapons, collect XP, level up, fuse weapons into evolutions. Descend through escalating **stages**, each harder than the last.
 
-**Current version:** v5.1  
+**Current version:** v5.2  
 **Format:** Single self-contained HTML file — no build step, no dependencies. Open `index.html` in a browser and it runs.
 
 ## Features
@@ -11,6 +11,7 @@ A deep-sea survivor-like (Vampire Survivors / Magic Survival genre) built for mo
 - **Surface launch** — each run opens on the sunlit surface beside the support ship; the vessel dives and the surface recedes overhead (toggle: Options → Surface Launch).
 - **A sense of motion** — world-anchored marine snow on parallax depth layers, harmless fish schools that scatter from the vessel, and a propeller wake.
 - **Animated creatures** — tails sweep, bells pulse, squid jet in lunges with an ink puff, drones sputter, eyes blink, jaws gape.
+- **Difficulty that follows the depth** — a swarm that grows the deeper you go, encircling rings and lunging hunters so running away doesn't work, nothing killed before it's on screen, and no build that can facetank the deep. Checked by an automated balance lab: `node test/lab-gates.mjs`.
 - **Stages** — pick a descent from the title screen; survive a stage's clear time to unlock the next. The final stage is endless.
 - **Options menu** — screen shake, damage numbers, reduced motion, beam intensity, and starting weapon.
 - **Persistence** — unlocked stages, per-stage bests and options persist via `localStorage` (e.g. on GitHub Pages); falls back to in-memory where storage isn't available.

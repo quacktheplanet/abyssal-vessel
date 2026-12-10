@@ -2,9 +2,11 @@
 
 A handoff for picking up development of **Abyssal Vessel** in a fresh session (Claude Code, GitHub, or otherwise). Read this top to bottom once; it covers what the game is, how it's built, every system, the dev/test workflow, the current state, known issues, and the roadmap.
 
-**Current version:** v5.1
+**Current version:** v5.2
 **Format:** a single self-contained HTML file (`index.html`) — HTML + CSS + one inline `<script>`. No build step, no dependencies, no external assets. Open it in a browser and it runs. A committed headless test harness lives in `test/` (Node, no browser needed).
 
+> **v5.2 (Dec 2026):** an automated **balance lab** and **balance gates** (`node test/lab-gates.mjs`), plus the difficulty redesign they drove: a field director keeps a swarm on you that grows with depth, nothing can be killed before it's on screen, encircling rings and lunging hunters stop "run away forever", risers never surface under the vessel, heal loops and i-frame stacking are closed, and every weapon/evolution is checked against the others. See §4e.
+>
 > **v5.0 (Dec 2026):** merged the two lines that had diverged from v3.2 (`main` v3.3–v3.16 lighting/spawn work + the v4.0–v4.3 stage/test/sprite branch), replaced the default renderer with **layered sprite stacks**, and made the big creatures **rise from the depths**. See §4c. Assets are optional (`assets/`), so serve over HTTP or Pages, not `file://`, to see real art.
 >
 > **v4.0 added:** a multi-stage structure (Roadmap #1), guarded `localStorage` persistence with per-stage bests (Roadmap #2), an options/customization menu, a load-time content validator, and the committed test harness. See §4a, §5, and the "ADDING CONTENT" banner at the top of the script.
@@ -154,14 +156,15 @@ On reaching `xpToNext`, `levelUp()` increments level, raises the threshold (×1.
 
 Spawns are always **off-screen** at `sqrt(W²+H²)/2 + 70`, and avoid a rotating ~85° "safe arc" so the player is never fully encircled with no escape. Ranged enemies (squid) are capped at a few concurrent.
 
-### Zones & scaling (time-based)
-A **zone** is a depth band *within a run* (its enemy `pool` + `spawnRate`, advanced by elapsed time): Continental Shelf (→50s), Twilight Zone (→185s), Abyssal Ruins (→430s), Hadal Depths (→760s), The Mouth (∞). `currentZone()` reads `activeStage().zones || ZONES`.
+### Zones & scaling (time-based for now — see §4e for the depth plan)
+A **zone** is a depth band *within a run* (its enemy `pool` + `spawnRate`, advanced by elapsed time): Continental Shelf (→65s), Twilight Zone (→250s), Abyssal Ruins (→510s), Hadal Depths (→870s), The Mouth (∞). `currentZone()` reads `activeStage().zones || ZONES`. In the last 30% of a zone the next zone's creatures fade into the spawn pool (`TUNE.blend`), so there is no hard wall at a boundary.
 
-Scaling is now **stage-aware** (see §4a) — the per-zone step and per-second ramp come from the active stage:
+All spawn paths (regular, splits, bosses, rings) use one function, `enemyScale()`, with `zf` = zone index + fraction through the zone (continuous, `zoneProgress()`):
 
-- Spawn pressure: `timeRamp = min(4.2, 1 + t/400)` then `× stage.spawnMult`; `burst = min(6, 1 + floor(t/140))`. Pressure keeps climbing into the very late game.
-- `scaleHp = (1 + idx*0.45 + t*stage.hpRamp) * stage.difficulty`.
-- `scaleDmg = (1 + idx*0.13 + t*stage.dmgRamp) * (1 + (stage.difficulty-1)*0.5)` — damage scales more gently than HP, so deeper stages get spongier/more crowded without one-shotting.
+- `hp = (1 + zf·TUNE.hpZone + t·stage.hpRamp) · stage.difficulty` (hpZone 0.65)
+- `dmg = (1 + zf·TUNE.dmgZone + t·stage.dmgRamp) · (1 + (difficulty−1)·0.5)` (dmgZone 0.16)
+- `spd = (1 + min(0.15, t·0.0002)) · (1 + (difficulty−1)·0.15)` — speed is the sharpest knob in the lab, so it only creeps.
+- Spawn pressure: the old power/time trickle, **plus the field director** (§4e) that tops the field up to a depth-based floor.
 - Bosses spawn on a timer (`bossT`).
 
 ### Pickups / XP
@@ -270,6 +273,54 @@ All of it lives in the **WORLD AMBIENCE** block just above the RENDER banner, pl
 - **Wake:** `updateWake` emits stern bubbles scaled by speed (only while particles are under 75% of the cap, so hit sparks are never crowded out) and keeps `p.trail`, drawn as a widening, fading line. `p._pc` is the propeller frame clock.
 - **Creature animation:** every stack type now has 2–6 frames (see the table in `assets/README.md`). `animateEnemy()` advances a per-enemy clock `e._ac` at `fps × (0.55 + 0.6 × speed ratio)`, and `enemyFrame()` picks the row. Blink types use a random timer. Two cases couple to gameplay: squid (`jet: true`) move at `0.4 + 1.9·max(0, sin(phase))` × speed, which averages about 1×, with a pink puff each cycle (`enemyPuff`) and a muzzle puff when firing; drones (`sputter: true`) puff exhaust at random.
 - **Perf:** ambience adds nothing measurable. On CPU raster at 390×844@2x, the 0-enemy render is about 13 ms, and the low tier is 30 ms at 300 enemies; `test/bench.mjs` now includes schools and a wake trail.
+
+## 4e. v5.2: balance lab, balance gates, difficulty redesign
+
+The owner's rules, and the code that enforces each (all knobs live in the `TUNE` object above `enemyScale`; the lab can override any of them per scenario via `window.__avTune`):
+
+1. **Nothing dies before you see it.** `onScreen(e)` gates `damageEnemy`, the spatial grid used for targeting, and pressure-wave targeting: a creature off screen can't be hit. (`TUNE.gate`.) Lab: 0.2% of kills are "unseen" (edge grazes), down from 72% for some weapons.
+2. **There are always creatures coming, more with depth.** The **field director** (`fieldTarget(t)`) is a floor on living hunters: `14 + 6.5/min` (to 10 min) `+ 3/min` after, cap 200, × `stage.spawnMult`. When the field is thin it refills at up to 6 spawns/s. 45% of spawns go **ahead** of a moving vessel (`TUNE.ahead`).
+3. **Keep the swarm at bay, but no running away forever.** From 75 s, an **encircling ring** (`spawnRing`) closes in every `max(38, 70 − t/30)` s: 14 + 1.6/min creatures on a circle just off screen, with an escape gap in the first zones that closes by the Abyssal Ruins. Small fish and anglerfish **lunge**: a 0.35 s wind-up tell, then a 0.28 s dash at ×2.4–2.6 speed along the locked line. The lab's straight-line `flee` pilot dies in 100% of runs, after 41 s on average, against 107 s for the pilot that fights on the move.
+4. **Risers never come up under you.** A submerged creature keeps `riseKeepOut = its radius + vessel radius + 70` px away; if you drive over it, it's pushed to that ring. It stays visible (2.5D) but surfaces beside you, never under. (Smoke test asserts it.)
+5. **Deeper is harder for every build.** Continuous depth scaling (§4 Zones), post-hit **i-frames shrink with depth** (`hitInvuln`: 0.7 s, −7% per zone, floor 55%; Phase Cloak +0.4 s each), and **repairs pause 2 s after a hull hit** (`regenPause`), so regen/carapace stacks recover between fights instead of out-healing a swarm. An empty upgrade pool heals 15% (it used to be a full heal: the "full restore" invincibility loop).
+6. **Getting stronger is real.** Level cost is `5 + 6n + 0.35n²` (it was ×1.45 per level, which stalled runs around level 15). A new weapon that completes an evolution recipe with one you own is weighted 5× in the upgrade draw.
+
+### The lab (`test/lab.mjs`, `test/lab/*`)
+Headless, no rendering (`window.__avNoRender`), parallel over all cores (`test/lab/pool.mjs`), seeded. About 0.2 s per 75 s forced probe and 3.5 s per full 10-minute run.
+- **Organic** runs play a real game from a starting weapon (or an evolution plan) with the kite pilot and a sensible upgrade policy (`test/lab/pilot.mjs`).
+- **Forced** probes drop a given loadout (weapons at levels, passives, artifacts) at any time T and measure 60–150 s.
+- Pilots: `kite` (decent, not expert: dodges, sidesteps lunge tells, collects, lets the swarm reach its shards when its whole kit is contact-range), `still` (facetank), `circle`, `flee`.
+- Metrics per run: unseen-kill %, visible count, creature visible lifetime, damage taken/healed per minute, hits/min, kills/min, damage by source creature (with lunge/boss tags), level and evolution time, 30 s windows.
+- Suites: `organic`, `core`, `singles` (13 weapons × 6 depths), `pairs` (78 pairs × 3 depths), `evos` (10 evolutions + pairs × 4 depths), `artifacts` (20 artifacts each on a kit it suits, vs the bare kit), `tank`, `curve`, `all`. `node test/lab-report.mjs <json>` digests a results file.
+
+### The gates (`node test/lab-gates.mjs`, about 4 min, exit 1 on failure)
+323 scenarios; `AV_TUNE='{"knob":v}'` tries overrides, `AV_SEED_OFFSET=5000` re-checks on fresh seeds. Current results (v5.2):
+
+| # | rule | result |
+|---|---|---|
+| 1 | nothing destroyed before it's seen | 0.2% unseen kills (≤1%) |
+| 2 | stage I clear rate, decent pilot | 61% (35–75%) |
+| 3 | stage II clear rate | 20% (10–55%, below I) |
+| 4 | no difficulty wall | worst minute holds 21% of deaths (≤30%) |
+| 5 | creatures always coming | on screen 6 → 12 → 20 at 1/4/8 min |
+| 6 | evolutions reachable | 83% of stage-I evolution plans evolve, ~5 min |
+| 7 | deeper is harder for any fixed build | survival falls with T for mid/evo/late kits, and the deepest probe kills |
+| 8 | no invincible build | 5 defensive kits facetanking at 12/17 min: 100% die; kiting at 20 min: 100% die |
+| 9 | no dead weapons | every max weapon ≥ 96 kills/min at 5 min |
+| 10 | evolutions in band at 12 min | none take 0 damage; none under 45% of the median kill rate |
+| 11 | running away is not a strategy | straight-line fleeing: 100% die, in 38% of the time |
+
+The bot is a better dodger than most people (it sees every creature), so a human's clear rates will be lower than these. Tune for feel from playtests, then re-run the gates to make sure no rule broke.
+
+### Balance changes in v5.2 (from lab data)
+- Enemies: Wreck Drone hp 60→46, dmg 14→11; Reaching Arm hp 45→38, dmg 14→12 (they caused 60–66% of all damage). Deeper pools mix in fodder. Stage II difficulty 1.45→1.2, spawn 1.18→1.08 (it cleared ~10%).
+- HP drops 2%→3%. Carapace regen 1→0.6/s.
+- Weapons: Orbital Ring dmg 10/13/17/22 → 12/16/20/24; Coral Spire L1–2 up; Photophore L1–2 up; Voidwater cyclones drift off faster (they dragged the pack onto the hull).
+- Evolutions: Halo Array 8→10 shards, dmg 34; Resonance Collapse cd 2.7, 5 implosions that seek targets; Refraction Lattice 12 lances, cd 2.3; Drone Fleet 5 sentries; Drowning Dark slow 0.35→0.5 (it was the 20-minute kiting crutch).
+- Card text: four weapons announced their extra implosion/spire/drone/mine one level late, and Orbital/Halo/Fleet named the wrong counts. `validateContent` now fails if a weapon's `levelDesc` lines don't match its levels.
+
+### Toward depth-controlled descent (next)
+Everything above is keyed on `zf` (continuous zone position) and `G.t`. When the vessel can dive and climb on command, replace the time→zone mapping in `zoneProgress()` with the vessel's depth, and move the time terms (`stage.hpRamp`, the director's per-minute slope, ring size) onto depth too, keeping a small time term so loitering still gets harder. The lab and gates will carry over: forced probes would take a depth instead of a start time.
 
 ## 5. Dev & test workflow
 

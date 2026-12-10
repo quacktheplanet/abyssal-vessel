@@ -72,3 +72,15 @@ not part of `check.sh`. Handy for eyeballing UI changes without a device.
 | `node test/sim.mjs [runs] [stage] [w1,w2]` | Balance bot: seeded real runs per starting weapon; survival, clear rate, level, kills, first evolution. Node only. |
 
 The smoke test also asserts the surface launch (no spawns or weapon fire while at the surface, the dive starts, weapons come online after), that ambient fish exist and stay within their 60-fish budget, and that moving leaves a wake. It also asserts the rise mechanic: a boss spawns submerged, can't be targeted, damaged or deal damage while below the plane, and then surfaces.
+
+## Balance lab and gates (v5.2, Node only)
+
+| command | what it does |
+|---|---|
+| `node test/lab-gates.mjs` | **Balance gates**: 323 headless scenarios (~4 min on 4 cores), 11 pass/fail rules (nothing killed unseen, stage clear rates, no difficulty wall, swarm always coming, evolutions reachable, deeper is harder, no invincible build, no dead weapons, evolutions in band, fleeing is not a strategy). Exit 1 on failure. `AV_TUNE='{"hpZone":0.6}'` tries knob overrides; `AV_SEED_OFFSET=5000` re-checks on fresh seeds. |
+| `node test/lab.mjs <suite> [seeds] [--json out]` | Balance lab suites: `organic`, `core`, `singles`, `pairs`, `evos`, `artifacts`, `tank`, `curve`, `all`. Prints a per-group table; writes JSON to `test/lab-out/` (gitignored). `--tune '{...}'` overrides knobs. |
+| `node test/lab-report.mjs <json>` | Digest of a lab results file: organic clear/evolution rates and per-minute curves, singles matrix, strongest/weakest pairs, evolutions table, damage by source, deaths by minute. |
+
+The lab runs the real game script in the same `vm` mock with rendering off (`window.__avNoRender`) and knob overrides (`window.__avTune`), seeded, across a worker pool (`test/lab/pool.mjs`, `worker.mjs`, `run.mjs`). Pilots and the upgrade policy are in `test/lab/pilot.mjs`. Rules and current numbers: handoff §4e.
+
+Run the gates after any balance change; `check.sh` stays the fast correctness gate.
