@@ -70,11 +70,17 @@ export function pickUpgrade(env, av, plan) {
     }
     if (ch.kind === 'weapon-new') {
       if (pair && pair.includes(ch.wid)) return 400;
+      if (p.weapons.length >= maxW) return 5; // a focused build: no 6-weapon spread
       const pairs = av.EVOLUTIONS.some(r => r.from.includes(ch.wid) && r.from.some(id => id !== ch.wid && p.weapons.some(w => w.id === id)));
       if (pairs && !pair) return 140;
-      return p.weapons.length < maxW ? 90 : 5;
+      return p.weapons.length < 3 ? 120 : 60;
     }
-    if (ch.kind === 'passive') { const i = prefs.indexOf(ch.pid); return i >= 0 ? 200 - i * 10 : 50; }
+    if (ch.kind === 'passive') {
+      const i = prefs.indexOf(ch.pid); if (i >= 0) return 200 - i * 10;
+      // a sensible human: damage/cooldown first, hull when it's been hurting
+      const base = { reactor: 85, cooling: 80, hull: 70, regen: 65, resonator: 60, ballast: 55, sensors: 45, glow: 20 }[ch.pid] || 40;
+      return base + (p.hp < p.maxHp * 0.6 && (ch.pid === 'hull' || ch.pid === 'regen') ? 40 : 0);
+    }
     return 50;
   };
   cards.sort((a, b) => score(b) - score(a))[0]._fire('click');

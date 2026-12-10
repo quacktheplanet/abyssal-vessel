@@ -1953,7 +1953,7 @@ const ENEMIES = {
   wreck_drone: {
     name: 'Wreck Drone',
     sprite: 'wreck_drone', // pre-wired; vector until art is set
-    hp: 60, dmg: 14, speed: 60, radius: 13,
+    hp: 46, dmg: 11, speed: 60, radius: 13,
     color: '#b8c8d8', glow: 12, xp: 4,
     behavior: 'chase',
     draw(ctx, e) {
@@ -1973,7 +1973,7 @@ const ENEMIES = {
   tentacle: {
     name: 'Reaching Arm',
     sprite: 'tentacle', // pre-wired; vector until art is set
-    hp: 45, dmg: 14, speed: 52, radius: 14,
+    hp: 38, dmg: 12, speed: 52, radius: 14,
     color: '#9b6bff', glow: 18, xp: 4,
     behavior: 'chase',
     rise: 0.6, // 60% of spawns reach up from the abyss beneath the vessel
@@ -2290,6 +2290,7 @@ function pushParticle(pt) {
 // never targeted or damaged (they're left out of the grid, and damageEnemy
 // ignores them), so nothing is ever destroyed before the player has seen it.
 function onScreen(e) {
+  if (!TUNE.gate) return true;
   return Math.abs(e.x - G.cam.x) <= W / 2 - 2 && Math.abs(e.y - G.cam.y) <= H / 2 - 2;
 }
 
@@ -2381,7 +2382,7 @@ function killEnemy(e) {
     radius: e.boss ? 8 : 4,
   });
   // sometimes drop hp
-  if (Math.random() < (e.boss ? 1 : 0.02)) {
+  if (Math.random() < (e.boss ? 1 : TUNE.hpDrop)) {
     pushPickup({
       type: 'hp', x: e.x, y: e.y,
       vx: rand(-20, 20), vy: rand(-20, 20),
@@ -2689,6 +2690,8 @@ const TUNE = Object.assign({
   iframes: 0.7,                      // player invulnerability after a hit (s)
   ringBase: 14, ringSlope: 1.6,      // encirclement ring size: base + per minute
   hpRampMul: 1, dmgRampMul: 1,       // multipliers on each stage's per-second HP / damage ramps
+  lunge: true, gate: true,           // lab ablation switches (always on in the game)
+  hpDrop: 0.03,                      // chance a regular kill drops a hull repair
   blend: 0.3,                        // last share of a zone in which the next zone's creatures fade in
 }, (typeof window !== 'undefined' && window.__avTune) || {});
 
@@ -3051,7 +3054,7 @@ function updateEnemies(dt) {
       // Lunge: hunters close to the vessel stop for a beat (the tell), then dart
       // along the line they locked. Kiting past them is no longer free.
       const lg = ENEMIES[e.type].lunge;
-      if (lg) {
+      if (lg && TUNE.lunge) {
         if (e.lungeCD > 0) e.lungeCD -= dt;
         if (e.lungeT > 0) {
           e.lungeT -= dt;
@@ -5728,6 +5731,9 @@ function presentUpgrades() {
       w = 3 + (owned ? owned.lvl * 1.5 : 0); // invested weapons rise to the top
     } else if (c.kind === 'weapon-new') {
       w = 2;
+      // Recipe partner of a weapon you already own: offered much more often,
+      // so evolutions are a reachable goal rather than a lottery.
+      if (EVOLUTIONS.some(r => r.from.includes(c.wid) && r.from.some(id => id !== c.wid && p.weapons.some(ww => ww.id === id)))) w = 5;
     } else if (c.kind === 'passive') {
       w = 1.5;
     }
