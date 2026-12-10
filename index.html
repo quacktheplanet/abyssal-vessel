@@ -2691,6 +2691,7 @@ const TUNE = Object.assign({
   ringBase: 14, ringSlope: 1.6,      // encirclement ring size: base + per minute
   hpRampMul: 1, dmgRampMul: 1,       // multipliers on each stage's per-second HP / damage ramps
   lunge: true, gate: true,           // lab ablation switches (always on in the game)
+  xpLin: 6, xpQuad: 0.35,            // level cost: 5 + xpLin·n + xpQuad·n²
   hpDrop: 0.03,                      // chance a regular kill drops a hull repair
   blend: 0.3,                        // last share of a zone in which the next zone's creatures fade in
 }, (typeof window !== 'undefined' && window.__avTune) || {});
@@ -5565,13 +5566,20 @@ function drawPlayer(ctx, p) {
 // =========================================================================
 //  LEVEL UP / UPGRADE SYSTEM
 // =========================================================================
+// XP needed to go from `level` to the next. Gently quadratic (5, 11, 18, 26 …
+// ~250 at 20): the old ×1.45-per-level curve made late levels so expensive
+// that maxing a pair and evolving it was out of reach for most runs.
+function xpCost(level) {
+  const n = level - 1;
+  return Math.round(5 + TUNE.xpLin * n + TUNE.xpQuad * n * n);
+}
 function levelUp() {
   const p = G.player;
   // remember the cost of THIS level so a "skip" can refund half of it
   p._lastLevelCost = p.xpToNext;
   p.xp -= p.xpToNext;
   p.level++;
-  p.xpToNext = Math.round(p.xpToNext * 1.45 + 1);
+  p.xpToNext = xpCost(p.level);
   // open upgrade screen
   G.state = 'levelup';
   presentUpgrades();
