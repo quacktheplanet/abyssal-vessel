@@ -6,12 +6,17 @@
 //            drifts to XP / hp / chests when safe, patrols otherwise.
 //   still  — never moves (facetank). Used to prove no build is invincible.
 //   circle — orbits slowly, ignoring threats (a lazy "run in circles" player).
+//   flee   — holds one heading forever (the "just run away" non-strategy).
 
 const SHORT_REACH = { orbital_ring: 95, halo_array: 105, thermal_vent: 125 }; // contact-range kits: how close to let the swarm in
 
 export function steer(av, pilot = 'kite') {
   const { G, input } = av, p = G.player;
   if (pilot === 'still') { input.active = false; input.mag = 0; return; }
+  if (pilot === 'flee') { // run in a straight line forever, never turning to fight or collect
+    input.active = true; input.mag = 1; input.dirX = 1; input.dirY = 0;
+    return;
+  }
   if (pilot === 'circle') {
     const a = G.t * 0.6;
     input.active = true; input.mag = 1; input.dirX = Math.cos(a); input.dirY = Math.sin(a);

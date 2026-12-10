@@ -1361,16 +1361,25 @@ const WEAPONS = {
         color: '#ff5bdf',
       });
       // implosions bloom ONE AT A TIME with spacing — a cascade, not a carpet.
+      const used = new Set();
       for (let i = 0; i < s.implosions; i++) {
         const delay = i * s.stagger;
         setTimeout(() => {
           if (G.state !== 'play' || !G.player) return;
-          const a = rand(0, Math.PI * 2);
-          const r = rand(50, s.radius * 0.9);
+          // each implosion seeks a creature caught in the collapse (one per target),
+          // else blooms at a random point inside it
+          const P = G.player, R = s.radius * p.stats.area * p.bonus.projSize;
+          let ix, iy, tgt = null;
+          for (const e of G.enemies) {
+            if (e.dying || e.submerged || used.has(e.id) || !onScreen(e)) continue;
+            if (Math.hypot(e.x - P.x, e.y - P.y) < R * 1.1 && (!tgt || Math.random() < 0.35)) tgt = e;
+          }
+          if (tgt) { used.add(tgt.id); ix = tgt.x; iy = tgt.y; }
+          else { const a = rand(0, Math.PI * 2), r = rand(50, s.radius * 0.9); ix = P.x + Math.cos(a) * r; iy = P.y + Math.sin(a) * r; }
           pushEffect({
             type: 'implosion',
-            x: G.player.x + Math.cos(a) * r,
-            y: G.player.y + Math.sin(a) * r,
+            x: ix,
+            y: iy,
             r: s.implosionR * p.stats.area * p.bonus.projSize,
             dmg: s.implosionDmg * p.stats.damage * mult,
             life: 0.6, age: 0,
@@ -1554,8 +1563,8 @@ const WEAPONS = {
     desc: 'A full fleet of rapid-fire sentries surrounds and overwhelms.',
     baseCD: 0.5,
     maxLevel: 1,
-    levels: [{ dmg: 30, count: 4, range: 400, fireRate: 0.4, projSpeed: 520 }],
-    levelDesc: () => ['Four sentries, relentless fire.'],
+    levels: [{ dmg: 32, count: 5, range: 420, fireRate: 0.36, projSpeed: 540 }],
+    levelDesc: () => ['Five sentries, relentless fire.'],
     fire(w, p) {
       const s = this.levels[0];
       const dmg = s.dmg * p.stats.damage * schoolMult(p, 'drone');
@@ -1604,9 +1613,9 @@ const WEAPONS = {
     icon: '❋',
     evolution: true,
     desc: 'Light fractures into a radial lattice of lances that sweeps the field.',
-    baseCD: 2.6,
+    baseCD: 2.3,
     maxLevel: 1,
-    levels: [{ dmg: 82, range: 540, width: 28, beams: 9 }],
+    levels: [{ dmg: 86, range: 540, width: 28, beams: 12 }],
     levelDesc: () => ['A turning starburst of piercing light.'],
     fire(w, p) {
       const s = this.levels[0];

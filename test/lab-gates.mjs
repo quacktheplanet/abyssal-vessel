@@ -14,6 +14,8 @@
 //   7. No build is invincible: every defensive stack dies when it facetanks deep.
 //   8. No dead weapons: every base weapon at max actually kills things.
 //   9. No evolution trivialises the deep or falls flat next to the others.
+//  10. Running away is not a strategy: holding one heading dies, and dies
+//      sooner than fighting the swarm while moving.
 import { runAll } from './lab/pool.mjs';
 
 const TUNE = process.env.AV_TUNE ? JSON.parse(process.env.AV_TUNE) : null;
@@ -56,6 +58,11 @@ for (const [k, lo] of Object.entries(TANKS)) for (let s = 1; s <= 2; s++) {
 for (const w of BASES) for (let s = 1; s <= 2; s++) S.push({ kind: 'single', w, mode: 'forced', startT: 300, seed: s, dur: 60, loadout: { weapons: [[w, 4]] } });
 for (const [evo] of EVOS) for (let s = 1; s <= 3; s++)
   S.push({ kind: 'evo', evo, mode: 'forced', startT: 720, seed: s, dur: 75, loadout: { weapons: [[evo, 1], ['drone_gun', 4]], passives: TYPICAL } });
+const RUN = { early: { weapons: [['sonar_pulse', 3], ['drone_gun', 2]] },
+  mid: { weapons: [['sonar_pulse', 4], ['drone_gun', 4], ['torpedo_array', 3]], passives: { reactor: 2, cooling: 1, ballast: 2 } },
+  ring: { weapons: [['orbital_ring', 4], ['ink_plume', 4]], passives: { ballast: 3, hull: 2 } } };
+for (const [k, lo] of Object.entries(RUN)) for (const pilot of ['kite', 'flee']) for (const T of [180, 420]) for (let s = 1; s <= 3; s++)
+  S.push({ kind: 'run', kit: k, pilot, mode: 'forced', startT: T, seed: s, dur: 120, loadout: lo });
 for (const x of S) { x.seed += SO; x.id = `${x.kind}#${x.seed}`; if (TUNE) x.tune = TUNE; }
 
 const t0 = Date.now();
@@ -115,6 +122,11 @@ const ev = EVOS.map(([e]) => { const rs = of('evo').filter(r => r.scn.evo === e)
 const medK = ev.map(x => x.kpm).sort((a, b) => a - b)[ev.length >> 1];
 const trivial = ev.filter(x => x.dmg === 0), flat = ev.filter(x => x.kpm < medK * 0.45);
 gate(!trivial.length && !flat.length, 'evolutions in band at 12m', `${trivial.length ? 'take no damage: ' + trivial.map(x => x.e).join(',') + '; ' : ''}${flat.length ? 'weak: ' + flat.map(x => x.e + ' ' + Math.round(x.kpm)).join(',') + '; ' : ''}kills/min ${ev.map(x => x.e.split('_')[0] + ':' + Math.round(x.kpm)).join(' ')}`);
+
+// 10
+const runs = of('run'), fl = runs.filter(r => r.scn.pilot === 'flee'), kt = runs.filter(r => r.scn.pilot === 'kite');
+const flDied = fl.filter(r => r.died).length / Math.max(1, fl.length), flS = avg(fl.map(r => r.survived)), ktS = avg(kt.map(r => r.survived));
+gate(flDied >= 0.9 && flS < ktS * 0.7, 'running away is not a strategy', `straight-line fleeing: ${pc(flDied)} die (≥90%), lasts ${Math.round(flS)}s vs ${Math.round(ktS)}s fighting on the move (<70%)`);
 
 console.log(`${fails ? 'GATES FAILED: ' + fails : 'ALL GATES PASSED'} (${Math.round((Date.now() - t0) / 1000)}s)`);
 process.exit(fails ? 1 : 0);
