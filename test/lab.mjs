@@ -9,6 +9,7 @@
 //   singles  each base weapon at max level, probed at six depths
 //   pairs    every pair of base weapons at max level, at three depths
 //   evos     each evolution + a maxed companion + typical passives, four depths
+//   artifacts each artifact on a kit it suits vs the bare kit (art/~base:*)
 //   tank     defensive stacks (regen, hull, carapace, aegis, phase, retaliate),
 //            standing still or kiting: no build may be invincible
 //   curve    fixed builds across depth 1..20 min: pressure must keep rising
@@ -89,6 +90,24 @@ function suite(name) {
     };
     for (const [k, lo] of Object.entries(kits)) for (const pilot of ['still', 'kite']) for (const T of [180, 420, 720, 1000])
       seeds(s => S.push({ group: `tank/${k}/${pilot}@${T}`, mode: 'forced', startT: T, seed: s, dur: 120, pilot, loadout: lo }));
+  }
+  if (name === 'artifacts' || name === 'all') { // each artifact on a kit it is meant for, against the same kit without it
+    const GEN = [['sonar_pulse', 4], ['drone_gun', 4], ['torpedo_array', 4]];
+    const KIT = {
+      capacitor: [['sonar_pulse', 4], ['bioelectric_arc', 4]], bloom: [['parasite_swarm', 4], ['torpedo_array', 4]],
+      gyroscope: [['orbital_ring', 4], ['sonar_pulse', 4]], extra_shard: [['orbital_ring', 4], ['sonar_pulse', 4]],
+      uplink: [['drone_gun', 4], ['torpedo_array', 4]], extra_drone: [['drone_gun', 4], ['torpedo_array', 4]],
+      detonator: [['prox_mine', 4], ['thermal_vent', 4]], prism_lens: [['photophore_lance', 4], ['sonar_pulse', 4]],
+      ink_gland: [['ink_plume', 4], ['drone_gun', 4]], resonator_relic: [['sonar_pulse', 4], ['pressure_wave', 4]],
+    };
+    const ARTS = ['munitions', 'overclock', 'swell', 'piercer', 'capacitor', 'bloom', 'reactor_relic', 'ballast_relic', 'aegis', 'carapace', 'phase',
+      'gyroscope', 'uplink', 'detonator', 'prism_lens', 'ink_gland', 'extra_shard', 'extra_drone', 'resonator_relic', 'retaliate_relic'];
+    const kits = new Set();
+    for (const a of ARTS) for (const T of [360, 600]) {
+      const w = KIT[a] || GEN, kit = KIT[a] ? w.map(x => x[0]).join('+') : 'generic';
+      seeds(s => S.push({ group: `art/${a}@${T}`, mode: 'forced', startT: T, seed: s, dur: 75, loadout: { weapons: w, passives: TYPICAL, artifacts: [a] } }));
+      if (!kits.has(kit + T)) { kits.add(kit + T); seeds(s => S.push({ group: `art/~base:${kit}@${T}`, mode: 'forced', startT: T, seed: s, dur: 75, loadout: { weapons: w, passives: TYPICAL } })); }
+    }
   }
   if (name === 'curve' || name === 'all') {
     const builds = {
