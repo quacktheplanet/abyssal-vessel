@@ -2465,6 +2465,7 @@ function damagePlayer(dmg) {
   p.hp -= dmg;
   p.invuln = hitInvuln(p);
   p.flashT = 0.1;
+  p.regenPause = TUNE.regenPause; // repairs stall briefly after a hull hit: no in-combat heal loops
   shake(5);
   const flash = document.getElementById('damage-flash');
   flash.classList.add('active');
@@ -2692,9 +2693,9 @@ const TUNE = Object.assign({
   fieldBase: 10, fieldSlope: 6.5, fieldSlope2: 3, fieldCap: 200, // director floor: base + slope/min (to 10 min) + slope2/min after
   fieldFill: 0.35, fieldFillMax: 6,  // how fast the director refills a thin field (spawns/s)
   ahead: 0.45,                       // share of spawns placed ahead of a moving vessel
-  hpZone: 0.45, dmgZone: 0.13,       // per-zone enemy HP / damage step
+  hpZone: 0.55, dmgZone: 0.16,       // per-zone enemy HP / damage step
   spdZone: 0, spdTime: 0.0002, spdCap: 0.15, // enemy speed growth (gentle: speed is the sharpest knob)
-  iframes: 0.7, ifZone: 0.07,         // post-hit invulnerability, shrinking with depth                      // player invulnerability after a hit (s)
+  iframes: 0.7, ifZone: 0.07, regenPause: 2,         // post-hit invulnerability, shrinking with depth                      // player invulnerability after a hit (s)
   ringBase: 14, ringSlope: 1.6,      // encirclement ring size: base + per minute
   hpRampMul: 1, dmgRampMul: 1,       // multipliers on each stage's per-second HP / damage ramps
   lunge: true, gate: true,           // lab ablation switches (always on in the game)
@@ -2952,7 +2953,8 @@ function updatePlayer(dt) {
 
   if (p.invuln > 0) p.invuln -= dt;
   if (p.flashT > 0) p.flashT -= dt;
-  if (p.stats.regen > 0 && p.hp < p.maxHp) {
+  if (p.regenPause > 0) p.regenPause -= dt;
+  else if (p.stats.regen > 0 && p.hp < p.maxHp) {
     p.hp = Math.min(p.maxHp, p.hp + p.stats.regen * dt);
   }
   // shield recharge
