@@ -23,6 +23,8 @@ function ok(cond, msg) {
   else { console.log('  ✗ ' + msg); failures++; }
 }
 
+// Seeded so a run is reproducible (a rare random path once failed and vanished).
+{ let sd = Number(process.env.AV_SEED || 12345); Math.random = () => ((sd = (sd * 16807) % 2147483647) / 2147483647); }
 const script = extractScript(HTML);
 const env = createEnv(script);
 
@@ -95,8 +97,14 @@ ok(env.state === 'play', "DESCEND puts the game into 'play'");
   env.frame();
   ok(boss && !env.av.grid.map.size, 'submerged creature is not in the targeting grid');
   ok(G.player.hp === php0 && boss.hp === hp0, 'submerged creature neither deals nor takes damage');
-  for (let i = 0; i < 60 && boss.submerged; i++) env.frame(100);
+  let minD = 1e9;
+  for (let i = 0; i < 60 && boss.submerged; i++) {
+    G.player.x += 3; // vessel drifting over the shape
+    env.frame(100);
+    minD = Math.min(minD, Math.hypot(boss.x - G.player.x, boss.y - G.player.y));
+  }
   ok(boss && !boss.submerged && boss.z === 0, 'rising creature surfaces and joins the fight');
+  ok(minD >= boss.radius + G.player.radius + 60, `riser never comes up under the vessel (closest ${Math.round(minD)}px)`);
 }
 // --- Surface launch: quiet at the surface, then the dive; fish + wake for motion cues ---
 {

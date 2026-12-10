@@ -83,7 +83,7 @@ function makeElement(id) {
 
 // Builds a fresh sandboxed environment, evaluates the game script in it, and
 // returns handles for driving the loop and inspecting state.
-export function createEnv(scriptText) {
+export function createEnv(scriptText, opts = {}) {
   const elements = {};
   const getEl = (id) => (elements[id] = elements[id] || makeElement(id));
 
@@ -94,7 +94,8 @@ export function createEnv(scriptText) {
   const winHandlers = {};
 
   const win = {
-    innerWidth: 800, innerHeight: 600, devicePixelRatio: 1,
+    innerWidth: opts.width || 800, innerHeight: opts.height || 600, devicePixelRatio: 1,
+    __avNoRender: !!opts.noRender, // balance lab: simulate without drawing
     addEventListener(type, fn) { (winHandlers[type] = winHandlers[type] || []).push(fn); },
     removeEventListener() {},
     __avExpose: true,          // ask the game to expose internals for assertions

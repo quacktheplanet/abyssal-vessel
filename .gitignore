@@ -3,3 +3,4 @@ game.js
 
 # Playwright screenshot output
 test/shots/
+test/lab-out/
