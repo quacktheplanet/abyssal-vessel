@@ -27,7 +27,7 @@ const r1 = (v) => v == null ? null : Math.round(v * 10) / 10;
 
 export function runScenario(script, scn) {
   seedRandom(scn.seed || 1);
-  const env = createEnv(script, { ...VIEW, noRender: true });
+  const env = createEnv(script, { ...VIEW, noRender: true, tune: scn.tune });
   const av = env.av, G = av.G;
   const forced = scn.mode === 'forced';
   const plan = scn.plan || {};
@@ -60,8 +60,9 @@ export function runScenario(script, scn) {
 
   const windows = [];
   let w = null;
-  const newWin = (t) => ({ t: Math.round(t), frames: 0, alive: 0, vis: 0, visMin: 1e9, kills: 0, unseen: 0, life: [], dmg: 0, hits: 0, heal: 0, hpMin: 1e9 });
+  const newWin = (t) => ({ t: Math.round(t), lvl: p.level, nW: p.weapons.length, frames: 0, alive: 0, vis: 0, visMin: 1e9, kills: 0, unseen: 0, life: [], dmg: 0, hits: 0, heal: 0, hpMin: 1e9 });
   let lastHp = p.hp, lvls = 0, evoAt = null, frames = 0;
+  const srcDmg = {};
   const all = { kills: 0, unseen: 0, life: [], dmg: 0, hits: 0, heal: 0, vis: 0, alive: 0, frames: 0, visMin: 1e9 };
 
   const limit = Math.ceil(dur * 60) + 600;
@@ -103,7 +104,15 @@ export function runScenario(script, scn) {
         }
       }
     }
-    if (p.hp < lastHp) { const d = lastHp - p.hp; if (measuring) { all.dmg += d; all.hits++; w.dmg += d; w.hits++; } }
+    if (p.hp < lastHp) {
+      const d = lastHp - p.hp;
+      if (measuring) { all.dmg += d; all.hits++; w.dmg += d; w.hits++; }
+      // attribute the hit: an enemy shot next to the hull, else the nearest creature
+      let src = '?', bd = 1e9;
+      for (const b of G.enemyProjectiles) { const dd = Math.hypot(b.x - p.x, b.y - p.y); if (dd < 40 && dd < bd) { bd = dd; src = 'shot'; } }
+      if (src === '?') for (const e of G.enemies) { if (e.dying) continue; const dd = Math.hypot(e.x - p.x, e.y - p.y) - e.radius; if (dd < bd) { bd = dd; src = e.type + (e.lungeT > 0 ? '(lunge)' : '') + (e.boss ? '(boss)' : ''); } }
+      srcDmg[src] = (srcDmg[src] || 0) + d;
+    }
     else if (p.hp > lastHp && measuring) { all.heal += p.hp - lastHp; w.heal += p.hp - lastHp; }
     lastHp = p.hp;
     if (measuring) {
@@ -122,9 +131,9 @@ export function runScenario(script, scn) {
     lifeMed: r1(median(all.life)), visAvg: r1(all.vis / Math.max(1, all.frames)), visMin: all.visMin === 1e9 ? 0 : all.visMin,
     aliveAvg: r1(all.alive / Math.max(1, all.frames)),
     dmgPerMin: Math.round(all.dmg / mins), healPerMin: Math.round(all.heal / mins), hitsPerMin: r1(all.hits / mins),
-    killsPerMin: Math.round(all.kills / mins), maxHp: Math.round(p.maxHp),
+    killsPerMin: Math.round(all.kills / mins), maxHp: Math.round(p.maxHp), srcDmg,
     windows: windows.map(x => ({
-      t: x.t, vis: r1(x.vis / Math.max(1, x.frames)), visMin: x.visMin === 1e9 ? 0 : x.visMin, alive: r1(x.alive / Math.max(1, x.frames)),
+      t: x.t, lvl: x.lvl, nW: x.nW, vis: r1(x.vis / Math.max(1, x.frames)), visMin: x.visMin === 1e9 ? 0 : x.visMin, alive: r1(x.alive / Math.max(1, x.frames)),
       kills: x.kills, unseen: x.unseen, lifeMed: r1(median(x.life)), dmg: Math.round(x.dmg), hits: x.hits, heal: Math.round(x.heal), hpMin: Math.round(x.hpMin),
     })),
   };

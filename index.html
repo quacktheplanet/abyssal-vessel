@@ -1852,6 +1852,7 @@ const ENEMIES = {
     hp: 8, dmg: 6, speed: 70, radius: 8,
     color: '#5be7ff', glow: 18, xp: 1,
     behavior: 'chase',
+    lunge: { range: 150, mult: 2.6, cd: 3 }, // darts at a vessel that passes close
     sprite: 'glassfin', // Phase A demo: animated sprite, falls back to draw() below
     draw(ctx, e) {
       ctx.save();
@@ -2046,6 +2047,7 @@ const ENEMIES = {
     hp: 120, dmg: 18, speed: 72, radius: 18,
     color: '#ffcc40', glow: 30, xp: 8,
     behavior: 'chase',
+    lunge: { range: 190, mult: 2.4, cd: 4 }, // jaw-first strike
     rise: 0.75, // most Lanternjaws ascend from below instead of swimming in from the edge
     draw(ctx, e) {
       ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.angle);
@@ -2440,7 +2442,7 @@ function damagePlayer(dmg) {
   if (p.shieldMax > 0 && p.shieldReady) {
     p.shieldReady = false;
     p.shieldT = 0;
-    p.invuln = 0.7 + (p._phase || 0) * 0.5;
+    p.invuln = TUNE.iframes + (p._phase || 0) * 0.5;
     shake(4);
     // visual: bright shield-break ring
     pushEffect({
@@ -2453,7 +2455,7 @@ function damagePlayer(dmg) {
     return;
   }
   p.hp -= dmg;
-  p.invuln = 0.7 + (p._phase || 0) * 0.5;
+  p.invuln = TUNE.iframes + (p._phase || 0) * 0.5;
   p.flashT = 0.1;
   shake(5);
   const flash = document.getElementById('damage-flash');
@@ -2675,15 +2677,43 @@ function currentZone() {
   return { z: zones[zones.length - 1], idx: zones.length - 1 };
 }
 
+// Difficulty knobs in one place. The balance lab (test/lab.mjs) can override
+// any of them per scenario through window.__avTune to sweep variants; the
+// shipped game always uses these defaults.
+const TUNE = Object.assign({
+  fieldBase: 10, fieldSlope: 5, fieldSlope2: 3, fieldCap: 200, // director floor: base + slope/min (to 10 min) + slope2/min after
+  fieldFill: 0.35, fieldFillMax: 6,  // how fast the director refills a thin field (spawns/s)
+  ahead: 0.45,                       // share of spawns placed ahead of a moving vessel
+  hpZone: 0.45, dmgZone: 0.13,       // per-zone enemy HP / damage step
+  spdZone: 0.05, spdTime: 0.0003, spdCap: 0.3, // enemy speed growth
+  iframes: 0.7,                      // player invulnerability after a hit (s)
+  ringBase: 14, ringSlope: 1.6,      // encirclement ring size: base + per minute
+  hpRampMul: 1, dmgRampMul: 1,       // multipliers on each stage's per-second HP / damage ramps
+  blend: 0.3,                        // last share of a zone in which the next zone's creatures fade in
+}, (typeof window !== 'undefined' && window.__avTune) || {});
+
 // Depth scaling shared by every spawn path (regular, splits, bosses). HP and
 // damage grow with zone + time; speed grows a little so deeper water is
 // harder to simply outrun.
-function enemyScale(idx) {
-  const st = activeStage();
+// `zf` is a CONTINUOUS zone index (2.5 = halfway through zone 3), so crossing
+// a zone border is a slope, not a cliff.
+function zoneProgress() {
+  const zones = activeStage().zones || ZONES;
+  let start = 0;
+  for (let i = 0; i < zones.length; i++) {
+    const end = zones[i].maxT;
+    if (end == null || G.t < end) return { idx: i, frac: end == null ? 0 : (G.t - start) / (end - start) };
+    start = end;
+  }
+  return { idx: zones.length - 1, frac: 0 };
+}
+function enemyScale() {
+  const st = activeStage(), zp = zoneProgress();
+  const zf = zp.idx + Math.min(1, zp.frac);
   return {
-    hp: (1 + idx * 0.45 + G.t * st.hpRamp) * st.difficulty,
-    dmg: (1 + idx * 0.13 + G.t * st.dmgRamp) * (1 + (st.difficulty - 1) * 0.5),
-    spd: (1 + idx * 0.05 + Math.min(0.3, G.t * 0.0003)) * (1 + (st.difficulty - 1) * 0.15),
+    hp: (1 + zf * TUNE.hpZone + G.t * st.hpRamp * TUNE.hpRampMul) * st.difficulty,
+    dmg: (1 + zf * TUNE.dmgZone + G.t * st.dmgRamp * TUNE.dmgRampMul) * (1 + (st.difficulty - 1) * 0.5),
+    spd: (1 + zf * TUNE.spdZone + Math.min(TUNE.spdCap, G.t * TUNE.spdTime)) * (1 + (st.difficulty - 1) * 0.15),
   };
 }
 // Field director: a floor on how many creatures are hunting the vessel. It
@@ -2692,13 +2722,17 @@ function enemyScale(idx) {
 // trickle on top sends more).
 function fieldTarget(t) {
   const m = t / 60;
-  return Math.min(200, 10 + 5 * Math.min(m, 10) + 3 * Math.max(0, m - 10));
+  return Math.min(TUNE.fieldCap, TUNE.fieldBase + TUNE.fieldSlope * Math.min(m, 10) + TUNE.fieldSlope2 * Math.max(0, m - 10));
 }
 
 function spawnEnemy() {
   const { z, idx } = currentZone();
   G.zoneIdx = idx;
   let type = weightedPick(z.pool);
+  // the next zone's creatures fade in over the end of this one (no hard pool switch)
+  const zp = zoneProgress(), zones = activeStage().zones || ZONES;
+  if (zp.idx + 1 < zones.length && zp.frac > 1 - TUNE.blend && Math.random() < (zp.frac - (1 - TUNE.blend)) / TUNE.blend * 0.5)
+    type = weightedPick(zones[zp.idx + 1].pool);
   // If we'd exceed the ranged-shooter cap, reroll to a non-ranged type
   if (RANGED_TYPES[type]) {
     let rangedCount = 0;
@@ -2724,7 +2758,7 @@ function spawnEnemy() {
   let tries = 0;
   const pl = G.player, mv = Math.hypot(pl.vx, pl.vy);
   // Running away runs INTO new arrivals: a share of spawns lands ahead of the vessel.
-  if (mv > 60 && Math.random() < 0.45) dir = Math.atan2(pl.vy, pl.vx) + rand(-0.9, 0.9);
+  if (mv > 60 && Math.random() < TUNE.ahead) dir = Math.atan2(pl.vy, pl.vx) + rand(-0.9, 0.9);
   else do {
     dir = rand(0, Math.PI * 2);
     tries++;
@@ -2741,7 +2775,7 @@ function spawnEnemy() {
   // Stage-aware scaling: the per-zone step + per-second ramp, then the stage's
   // difficulty envelope. Damage scales more gently than HP so deeper stages get
   // spongier and more crowded without one-shotting the player.
-  const sc = enemyScale(idx);
+  const sc = enemyScale();
   const e = {
     id: G.nextEnemyId++, type,
     x, y, vx: 0, vy: 0, angle: 0,
@@ -2767,6 +2801,30 @@ function spawnEnemy() {
     beginRise(e, false);
   }
   G.enemies.push(e);
+}
+
+// ---- Encirclement waves ----
+function ringInterval() { return Math.max(38, 70 - G.t / 30); }
+function spawnRing() {
+  const { z, idx } = currentZone();
+  const pool = {};
+  for (const k in z.pool) { const b = ENEMIES[k].behavior; if (b === 'chase' || b === 'drift') pool[k] = z.pool[k]; }
+  if (!Object.keys(pool).length) return;
+  const n = Math.min(48, Math.round(TUNE.ringBase + TUNE.ringSlope * G.t / 60));
+  const r = Math.sqrt(W * W + H * H) / 2 + 40;
+  const p = G.player, a0 = rand(0, TAU);
+  const gap = idx < 2 ? 0.7 : idx < 3 ? 0.35 : 0; // shallow rings leave a way out
+  const sc = enemyScale();
+  for (let i = 0; i < n && G.enemies.length < CAPS.enemies; i++) {
+    const a = a0 + gap / 2 + (i / n) * (TAU - gap);
+    const type = weightedPick(pool), def = ENEMIES[type];
+    G.enemies.push({
+      id: G.nextEnemyId++, type, x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r, vx: 0, vy: 0, angle: 0,
+      hp: def.hp * sc.hp, maxHp: def.hp * sc.hp, dmg: def.dmg * sc.dmg, speed: def.speed * sc.spd * 1.1, radius: def.radius,
+      color: def.color, glow: def.glow, xp: def.xp, behavior: 'chase', flashT: 0, dying: false, boss: false,
+      fireCD: 0, fireT: 0, range: 0, teleportT: 0, teleporting: false, teleportCD: 0, pullVx: 0, pullVy: 0, ignite: null,
+    });
+  }
 }
 
 // ---- Rising from the depths ----
@@ -2825,7 +2883,7 @@ function updateRising(e, dt, p) {
 function spawnEnemyAt(type, x, y) {
   if (G.enemies.length >= CAPS.enemies) return null;
   const def = ENEMIES[type];
-  const sc = enemyScale(currentZone().idx);
+  const sc = enemyScale();
   const e = {
     id: G.nextEnemyId++, type,
     x, y, vx: 0, vy: 0, angle: 0,
@@ -2990,6 +3048,21 @@ function updateEnemies(dt) {
     if (e.behavior === 'chase' || e.behavior === 'teleport') {
       mvx = ax * e.speed;
       mvy = ay * e.speed;
+      // Lunge: hunters close to the vessel stop for a beat (the tell), then dart
+      // along the line they locked. Kiting past them is no longer free.
+      const lg = ENEMIES[e.type].lunge;
+      if (lg) {
+        if (e.lungeCD > 0) e.lungeCD -= dt;
+        if (e.lungeT > 0) {
+          e.lungeT -= dt;
+          if (e.lungeT > 0.35) { mvx *= 0.1; mvy *= 0.1; }                 // wind-up
+          else { mvx = e.lungeDx * e.speed * lg.mult; mvy = e.lungeDy * e.speed * lg.mult; } // strike
+          e.angle = Math.atan2(e.lungeDy, e.lungeDx);
+        } else if (!(e.lungeCD > 0) && adist < lg.range) {
+          e.lungeT = 0.35 + 0.28; e.lungeCD = lg.cd * rand(0.8, 1.2);
+          e.lungeDx = ax; e.lungeDy = ay;
+        }
+      }
     } else if (e.behavior === 'drift') {
       const wob = Math.sin(G.t * 1.5 + e.id) * 0.6;
       mvx = (ax + wob) * e.speed * 0.8;
@@ -5986,6 +6059,7 @@ function startGame() {
   G.enemiesKilled = 0;
   G.spawnT = 0;
   G.bossT = 0;
+  G.ringT = 0;
   G.chestT = 0;
   G._lastOfferedKeys = [];
   G.zoneIdx = 0;
@@ -6297,7 +6371,7 @@ function loop(now) {
           let alive = 0;
           for (const e of G.enemies) if (!e.dying) alive++;
           const floor = fieldTarget(G.t) * activeStage().spawnMult;
-          if (alive < floor) G.spawnT += dt * Math.min(6, (floor - alive) * 0.35);
+          if (alive < floor) G.spawnT += dt * Math.min(TUNE.fieldFillMax, (floor - alive) * TUNE.fieldFill);
         }
         while (G.spawnT > 1) {
           G.spawnT -= 1;
@@ -6309,6 +6383,10 @@ function loop(now) {
             spawnEnemy();
           }
         }
+        // Encirclement: a ring of creatures closing in from every side — the
+        // swarm you can't simply outrun; you fight your way through it.
+        G.ringT = (G.ringT || 0) + dt;
+        if (G.t > 75 && G.ringT > ringInterval() && spawnMult > 0) { G.ringT = 0; spawnRing(); }
         G.bossT += dt;
         if (G.bossT > 60 && G.t > 45 && G.enemies.length < CAPS.enemies) {
           G.bossT = 0;

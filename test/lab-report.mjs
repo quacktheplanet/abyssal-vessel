@@ -89,4 +89,14 @@ if (curve.length) {
     console.log(`  ${b.padEnd(6)} ${pts.join(' ')}`);
   }
 }
+{ // where the damage comes from
+  const tot = {}; let sum = 0;
+  for (const r of res) for (const [k, v] of Object.entries(r.srcDmg || {})) { tot[k] = (tot[k] || 0) + v; sum += v; }
+  if (sum) console.log('\nDAMAGE SOURCES: ' + Object.entries(tot).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k, v]) => `${k} ${Math.round(100 * v / sum)}%`).join(', '));
+  const lv = org.length ? org : [];
+  if (lv.length) {
+    const dt = {}; for (const r of lv.filter(r => r.died)) { const m = Math.floor(r.endT / 60); dt[m] = (dt[m] || 0) + 1; }
+    console.log('ORGANIC DEATHS BY MINUTE: ' + Object.entries(dt).map(([m, c]) => `${m}m:${c}`).join(' '));
+  }
+}
 console.log(`\nALL: ${res.length} runs, unseen kills avg ${n0(avg(res.map(r => r.unseenPct)))}%, enemy visible-life median ${(med(res.map(r => r.lifeMed)) || 0).toFixed(1)}s`);

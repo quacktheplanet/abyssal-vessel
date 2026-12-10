@@ -96,6 +96,7 @@ export function createEnv(scriptText, opts = {}) {
   const win = {
     innerWidth: opts.width || 800, innerHeight: opts.height || 600, devicePixelRatio: 1,
     __avNoRender: !!opts.noRender, // balance lab: simulate without drawing
+    __avTune: opts.tune || null,     // balance lab: difficulty knob overrides
     addEventListener(type, fn) { (winHandlers[type] = winHandlers[type] || []).push(fn); },
     removeEventListener() {},
     __avExpose: true,          // ask the game to expose internals for assertions

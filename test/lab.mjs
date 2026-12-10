@@ -31,6 +31,7 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const suiteName = args[0] || 'singles';
 const SEEDS = Number(args[1] || 2);
+const TUNE = args.includes('--tune') ? JSON.parse(args[args.indexOf('--tune') + 1]) : null; // knob overrides for every scenario
 const jsonOut = args.includes('--json') ? args[args.indexOf('--json') + 1] : path.join(here, 'lab-out', `${suiteName}.json`);
 
 const BASES = ['sonar_pulse', 'pressure_wave', 'bioelectric_arc', 'parasite_swarm', 'coral_spire', 'voidwater_orb', 'torpedo_array',
@@ -51,6 +52,12 @@ function suite(name) {
     for (const stage of [0, 1]) {
       for (const w of BASES) seeds(s => S.push({ group: `org/st${stage + 1}/start:${w}`, mode: 'organic', stage, seed: s * 101 + stage, plan: { start: w } }));
       for (const [evo, a, b] of EVOS) seeds(s => S.push({ group: `org/st${stage + 1}/plan:${evo}`, mode: 'organic', stage, seed: s * 211 + stage, plan: { start: a, pair: [a, b] } }));
+    }
+  }
+  if (name === 'core') { // fast iteration set: organic stage I/II (1 run per start/plan) + depth curve + facetank
+    for (const stage of [0, 1]) {
+      for (const w of BASES) for (let s = 1; s <= SEEDS; s++) S.push({ group: `org/st${stage + 1}/start:${w}`, mode: 'organic', stage, seed: s * 101 + stage, plan: { start: w } });
+      for (const [evo, a, b] of EVOS) for (let s = 1; s <= SEEDS; s++) S.push({ group: `org/st${stage + 1}/plan:${evo}`, mode: 'organic', stage, seed: s * 211 + stage, plan: { start: a, pair: [a, b] } });
     }
   }
   if (name === 'singles' || name === 'all') {
@@ -94,7 +101,7 @@ function suite(name) {
     for (const [k, lo] of Object.entries(builds)) for (let T = 60; T <= 1200; T += 60)
       seeds(s => S.push({ group: `curve/${k}@${String(T).padStart(4, '0')}`, mode: 'forced', startT: T, seed: s, dur: 60, loadout: lo }));
   }
-  S.forEach((x, i) => { x.id = `${x.group}#${x.seed}`; x.idx = i; });
+  S.forEach((x, i) => { x.id = `${x.group}#${x.seed}`; x.idx = i; if (TUNE) x.tune = TUNE; });
   return S;
 }
 function evos2(evo) { // a second, different evolution to pair with (late-game kit)
