@@ -4,3 +4,7 @@ game.js
 # Playwright screenshot output
 test/shots/
 test/lab-out/
+
+# pixelgen renders (rebuilt by the scripts)
+tools/pixelgen/out/
+__pycache__/

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Abyssal Vessel pixel stress test</title>
+<meta name="claude:search" content="A live performance test for a deep-sea pixel art game. Pick how many enemies swim on screen, the pixel density of the art and which lighting passes run, and read the frame rate your device holds. Armoured sharks, one-eyed spiked creatures and a rising leviathan boss circle a small submarine in dark water. Also called a sprite benchmark or swarm stress test.">
+<style>
+:root{
+  /* one dark world: abyss ink, cold steel text, sonar teal accent, violet for the boss. Canvas fills the page; a control dock sits at the thumb. */
+  --ink:#05080f; --panel:rgba(9,14,26,.86); --line:#1c2a44; --text:#c9d6ea; --dim:#7387a6; --sonar:#5fe3ff; --violet:#b07bff; --warn:#ffb454; --bad:#ff6b6b;
+  --mono:ui-monospace,"SF Mono","Cascadia Mono","Roboto Mono",Menlo,Consolas,monospace;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;background:var(--ink);color:var(--text);font:13px/1.35 var(--mono);overflow:hidden;-webkit-user-select:none;user-select:none;touch-action:none}
+canvas#view{position:fixed;inset:0;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+#hud{position:fixed;left:10px;top:10px;padding:8px 10px;background:var(--panel);border:1px solid var(--line);border-radius:6px;min-width:150px;pointer-events:none;font-variant-numeric:tabular-nums}
+#fps{font-size:30px;line-height:1;font-weight:700;color:var(--sonar)}
+#fps small{font-size:12px;font-weight:400;color:var(--dim);margin-left:4px}
+#hud dl{display:grid;grid-template-columns:auto auto;gap:1px 10px;margin:6px 0 0}
+#hud dt{color:var(--dim)} #hud dd{margin:0;text-align:right}
+#verdict{margin-top:6px;padding:2px 6px;border-radius:3px;display:inline-block;background:#0e2a33;color:var(--sonar)}
+#verdict.warn{background:#33260c;color:var(--warn)} #verdict.bad{background:#361416;color:var(--bad)}
+#dock{position:fixed;left:0;right:0;bottom:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));background:var(--panel);border-top:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.row{display:flex;align-items:center;gap:8px}
+.row>span{flex:0 0 62px;color:var(--dim)}
+.seg{display:flex;flex:1;gap:3px;min-width:0}
+.seg button,#dock .act{flex:1;min-width:0;padding:8px 2px;font:inherit;color:var(--text);background:#0c1424;border:1px solid var(--line);border-radius:4px;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.seg button[aria-pressed="true"]{background:#10303c;border-color:var(--sonar);color:var(--sonar)}
+#dock .act{border-color:#3b2c5e;color:var(--violet)}
+button:focus-visible{outline:2px solid var(--sonar);outline-offset:1px}
+#note{color:var(--dim);min-height:1.35em;white-space:normal}
+#note b{color:var(--text);font-weight:600}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="hud">
+  <div id="fps">--<small>fps</small></div>
+  <dl>
+    <dt>frame</dt><dd id="ms">-- ms</dd>
+    <dt>slowest</dt><dd id="worst">-- ms</dd>
+    <dt>sprites</dt><dd id="spr">--</dd>
+    <dt>canvas</dt><dd id="buf">--</dd>
+    <dt>textures</dt><dd id="mem">--</dd>
+  </dl>
+  <div id="verdict">loading</div>
+</div>
+<div id="dock">
+  <div class="row"><span>Enemies</span><div class="seg" id="segN"></div></div>
+  <div class="row"><span>Pixels</span><div class="seg" id="segT"></div></div>
+  <div class="row"><span>Passes</span><div class="seg" id="segP"></div></div>
+  <div class="row"><button class="act" id="boss">Send the boss</button><button class="act" id="limit">Find my limit</button></div>
+  <div id="note">Drag to steer the vessel.</div>
+</div>
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const cv = $('view'), cx = cv.getContext('2d', {alpha: false});
+const TIERS = {a: {s: 0.5, label: 'A half'}, b: {s: 1, label: 'B 1:1'}, c: {s: 2, label: 'C double'}};
+const COUNTS = [30, 60, 120, 250, 500, 1000];
+const PASSES = [['bare', 'Bodies'], ['glow', '+ Glow'], ['full', '+ Lamp']];
+const S = {n: 60, tier: 'b', pass: 'full'};
+let MAN = null, A = null, VW = 0, VH = 0, sc = 1;
+const atlasCache = {};
+
+function seg(el, items, get, set) {
+  for (const [val, label] of items) {
+    const b = document.createElement('button'); b.textContent = label; b.type = 'button';
+    b.addEventListener('click', () => { set(val); paint(); });
+    b.dataset.v = val; el.appendChild(b);
+  }
+  const paint = () => { for (const b of el.children) b.setAttribute('aria-pressed', String(b.dataset.v == get())); };
+  paint(); return paint;
+}
+const paintN = seg($('segN'), COUNTS.map(c => [c, String(c)]), () => S.n, v => { S.n = +v; setCount(); });
+const paintT = seg($('segT'), Object.entries(TIERS).map(([k, t]) => [k, t.label]), () => S.tier, v => setTier(v));
+const paintP = seg($('segP'), PASSES, () => S.pass, v => { S.pass = v; });
+
+function loadImg(src) { return new Promise((ok, no) => { const i = new Image(); i.onload = () => ok(i); i.onerror = no; i.src = src; }); }
+async function loadTier(k) {
+  if (atlasCache[k]) return atlasCache[k];
+  const names = ['shark', 'wit', 'sub', 'rise', 'swim'], o = {};
+  await Promise.all(names.flatMap(n => [loadImg(`atlas/${k}/${n}.png`).then(i => o[n] = i), loadImg(`atlas/${k}/${n}_g.png`).then(i => o[n + 'G'] = i)]));
+  return atlasCache[k] = o;
+}
+async function setTier(k) {
+  $('verdict').textContent = 'loading art'; $('verdict').className = '';
+  const a = await loadTier(k); S.tier = k; A = a; sc = TIERS[k].s; resize(); buildTiles(); resetStats(); paintT();
+}
+function resize() {
+  VW = cv.clientWidth; VH = cv.clientHeight - $('dock').offsetHeight;
+  cv.width = Math.max(1, Math.round(cv.clientWidth * sc)); cv.height = Math.max(1, Math.round(cv.clientHeight * sc));
+  cx.imageSmoothingEnabled = false;
+  $('buf').textContent = cv.width + '×' + cv.height;
+  $('mem').textContent = MAN ? MAN[S.tier].mem_mb + ' MB' : '--';
+}
+addEventListener('resize', () => { resize(); buildTiles(); });
+
+// ---- background tiles (rock, three snow layers) and the lamp light map, all at art resolution
+let rock = null, snow = [], lamp = null;
+function hash(x, y) { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+function vnoise(x, y, P) { const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  const w = (a, b) => hash(((a % P) + P) % P, ((b % P) + P) % P);
+  return (w(xi, yi) * (1 - u) + w(xi + 1, yi) * u) * (1 - v) + (w(xi, yi + 1) * (1 - u) + w(xi + 1, yi + 1) * u) * v; }
+function mk(w, h) { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; }
+function buildTiles() {
+  const T = 256, px = Math.max(1, Math.round(T * sc));
+  rock = mk(px, px); let g = rock.getContext('2d'), im = g.createImageData(px, px), d = im.data;
+  const bands = [[9, 18, 33], [12, 22, 40], [15, 27, 47], [19, 33, 56]];
+  for (let y = 0; y < px; y++) for (let x = 0; x < px; x++) {
+    const wx = x / sc, wy = y / sc, n = vnoise(wx / 32, wy / 32, 8) * 0.65 + vnoise(wx / 12.8 + 9, wy / 12.8, 20) * 0.35;
+    const b = bands[n > 0.72 ? 3 : n > 0.64 ? 2 : n > 0.56 ? 1 : 0], i = (y * px + x) * 4; d[i] = b[0]; d[i + 1] = b[1]; d[i + 2] = b[2]; d[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0);
+  snow = [[0.55, 0.05, 0.3], [0.85, 0.045, 0.5], [1.25, 0.03, 0.8]].map(([par, dens, br], L) => {
+    const c = mk(px, px), q = c.getContext('2d'), dot = Math.max(1, Math.round(sc));
+    q.fillStyle = `rgba(150,205,255,${br})`;
+    for (let gy = 0; gy < T / 8; gy++) for (let gx = 0; gx < T / 8; gx++) if (hash(gx + L * 31, gy + 7) < dens * 1.6)
+      q.fillRect(Math.round((gx * 8 + Math.floor(hash(gy, gx + 5 + L) * 8)) * sc), Math.round((gy * 8 + Math.floor(hash(gx * 3 + 1, gy * 7 + L) * 8)) * sc), dot, dot);
+    return {c, par};
+  });
+  // lamp: a pool around the vessel and a cone along +x, in 7 hard bands; drawn rotated with 'multiply'
+  const LT = 384, R = Math.hypot(VW, VH) + 40, k = (2 * R) / LT;
+  lamp = mk(LT, LT); g = lamp.getContext('2d'); im = g.createImageData(LT, LT); d = im.data;
+  for (let y = 0; y < LT; y++) for (let x = 0; x < LT; x++) {
+    const dx = (x - LT / 2 + 0.5) * k, dy = (y - LT / 2 + 0.5) * k, dist = Math.hypot(dx, dy), th = Math.abs(Math.atan2(dy, dx));
+    const cone = Math.min(1, Math.max(0, (0.72 - th) / 0.42)), cs = cone * cone * (3 - 2 * cone);
+    const L = Math.max(Math.min(1, Math.max(0, 1.25 - dist / 190)), Math.min(1, Math.max(0, 1.35 - dist / 360)) * cs);
+    const q = Math.min(1, 0.3 + 0.9 * Math.floor(L * 7 + 0.5) / 7), i = (y * LT + x) * 4;
+    d[i] = 255 * q * 0.92; d[i + 1] = 255 * q * 0.97; d[i + 2] = 255 * Math.min(1, q * 1.06); d[i + 3] = 255;
+  }
+  g.putImageData(im, 0, 0); lamp.R = R;
+}
+
+// ---- world
+const sub = {x: 0, y: 0, h: -1.2, vx: 0, vy: 0, tx: null, ty: null};
+let E = [], boss = null, T0 = 0, autoBoss = 6;
+function rnd(a, b) { return a + Math.random() * (b - a); }
+function setCount() {
+  const want = S.n;
+  while (E.length < want) {
+    const wit = E.length % 4 === 3, a = rnd(0, 6.283), r = rnd(200, 420);
+    E.push({wit, x: sub.x + Math.cos(a) * r, y: sub.y + Math.sin(a) * r, vx: 0, vy: 0, ph: Math.random(), hx: 0, hy: 0, w: rnd(0.5, 1.3) * (Math.random() < 0.5 ? -1 : 1), p0: rnd(0, 6.283), lr: rnd(18, 46), sy: 0});
+  }
+  E.length = want; rehome(); resetStats(); paintN();
+}
+function rehome() {                                     // every enemy gets a home spot spread over the view, clear of the vessel
+  for (const e of E) { let hx, hy; do { hx = rnd(-0.5, 0.5) * (VW + 30); hy = rnd(-0.5, 0.5) * (VH + 30); } while (Math.hypot(hx, hy) < (e.wit ? 74 : 40) + e.lr); e.hx = hx; e.hy = hy; }
+}
+function sendBoss() { boss = {t: 0, x: sub.x - 6, y: sub.y - VH * 0.3, cx: sub.x, cy: sub.y}; autoBoss = 16; }
+const RISE_T = 2.5, YAW = Math.PI / 2 + 0.18, CAMH = 320;
+
+function step(dt, t) {
+  let tx = sub.tx, ty = sub.ty;
+  if (tx === null) { tx = sub.x + Math.cos(t * 0.23) * 60 + Math.cos(t * 0.07) * 40; ty = sub.y + Math.sin(t * 0.31) * 60 - 20; }
+  const dx = tx - sub.x, dy = ty - sub.y, d = Math.hypot(dx, dy) || 1, sp = Math.min(70, d * 2);
+  sub.vx += (dx / d * sp - sub.vx) * Math.min(1, 3 * dt); sub.vy += (dy / d * sp - sub.vy) * Math.min(1, 3 * dt);
+  sub.x += sub.vx * dt; sub.y += sub.vy * dt;
+  if (Math.hypot(sub.vx, sub.vy) > 4) { let da = Math.atan2(sub.vy, sub.vx) - sub.h; da = Math.atan2(Math.sin(da), Math.cos(da)); sub.h += da * Math.min(1, 4 * dt); }
+  if (sub.tx !== null && d < 6) sub.tx = sub.ty = null;
+  for (const e of E) {
+    const gx = sub.x + e.hx + Math.cos(t * e.w + e.p0) * e.lr, gy = sub.y + e.hy + Math.sin(t * e.w + e.p0) * e.lr;
+    const ex = gx - e.x, ey = gy - e.y, ed = Math.hypot(ex, ey) || 1, v = e.wit ? 16 : Math.min(60, 14 + ed * 1.4);
+    e.vx += (ex / ed * v - e.vx) * Math.min(1, 2.4 * dt); e.vy += (ey / ed * v - e.vy) * Math.min(1, 2.4 * dt);
+    e.x += e.vx * dt; e.y += e.vy * dt; e.ph = (e.ph + dt * (e.wit ? 0.7 : 0.9 + Math.hypot(e.vx, e.vy) / 60)) % 1;
+  }
+  if (boss) { boss.t += dt; if (boss.t > RISE_T) { boss.x += Math.cos(YAW) * 34 * dt; boss.y += Math.sin(YAW) * 34 * dt; } if (boss.t > 13) boss = null; }
+  else if ((autoBoss -= dt) < 0) sendBoss();
+}
+
+// ---- draw
+let drawn = 0;
+function cell(img, m, idx, wx, wy, camx, camy) {
+  const c = m.cell, col = idx % m.cols, row = (idx / m.cols) | 0;
+  cx.drawImage(img, col * c, row * c, c, c, Math.round((wx - camx) * sc - c / 2), Math.round((wy - camy) * sc - c / 2), c, c); drawn++;
+}
+function tile(img, ox, oy) {
+  const w = img.width, x0 = -(((ox * sc) % w) + w) % w, y0 = -(((oy * sc) % w) + w) % w;
+  for (let y = Math.round(y0); y < cv.height; y += w) for (let x = Math.round(x0); x < cv.width; x += w) cx.drawImage(img, x, y);
+}
+function draw(t) {
+  const M = MAN[S.tier], camx = sub.x - VW / 2, camy = sub.y - VH * 0.55, full = S.pass === 'full', glow = S.pass !== 'bare';
+  drawn = 0;
+  cx.globalCompositeOperation = 'source-over'; cx.globalAlpha = 1;
+  if (full) { tile(rock, camx * 0.3, camy * 0.3); for (const s of snow) tile(s.c, camx * s.par, camy * s.par + t * 3 * s.par); }
+  else { cx.fillStyle = '#0c1628'; cx.fillRect(0, 0, cv.width, cv.height); }
+  // the boss: baked rise frames while it comes up (deeper = fainter and nearer the middle of the view)
+  let bd = null;
+  if (boss) {
+    const q = Math.min(1, boss.t / RISE_T), e = q * q * (3 - 2 * q), depth = 620 * Math.pow(1 - e, 1.5), k = CAMH / (CAMH + depth);
+    const vx = camx + VW / 2, vy = camy + VH / 2, wx = vx + (boss.x - vx) * k, wy = vy + (boss.y - vy) * k;
+    const fog = Math.round(Math.pow(Math.min(1, depth / 560), 0.7) * 8) / 8;
+    bd = q < 1 ? {img: A.rise, g: A.riseG, m: M.rise, i: Math.min(M.rise.n - 1, Math.floor(q * M.rise.n)), wx, wy, fog} : {img: A.swim, g: A.swimG, m: M.swim, i: Math.floor((boss.t - RISE_T) * 12) % M.swim.n, wx, wy, fog: 0};
+    if (bd.fog > 0) { cx.globalAlpha = 1 - bd.fog * 0.95; cell(bd.img, bd.m, bd.i, wx, wy, camx, camy); cx.globalAlpha = 1; }
+  }
+  const vis = [], pad = 40;
+  for (const e of E) { const x = e.x - camx, y = e.y - camy; if (x > -pad && x < VW + pad && y > -pad && y < VH + pad + 80) vis.push(e); }
+  vis.sort((a, b) => a.y - b.y);
+  for (const e of vis) {
+    if (e.wit) { const dirs = M.wit.n / 8, d = ((Math.round(Math.atan2(sub.y - e.y, sub.x - e.x) / 6.2832 * dirs) % dirs) + dirs) % dirs; e.i = d * 8 + ((e.ph * 8) | 0); cell(A.wit, M.wit, e.i, e.x, e.y, camx, camy); }
+    else { const dirs = M.shark.n / 8, d = ((Math.round(Math.atan2(e.vy, e.vx) / 6.2832 * dirs) % dirs) + dirs) % dirs; e.i = d * 8 + ((e.ph * 8) | 0); cell(A.shark, M.shark, e.i, e.x, e.y, camx, camy); }
+  }
+  if (bd && bd.fog === 0) cell(bd.img, bd.m, bd.i, bd.wx, bd.wy, camx, camy);
+  if (full) {                                               // lamp: one screen-sized multiply
+    cx.globalCompositeOperation = 'multiply';
+    const px = (sub.x - camx) * sc, py = (sub.y - camy) * sc, R = lamp.R * sc;
+    cx.save(); cx.translate(px, py); cx.rotate(sub.h); cx.drawImage(lamp, -R, -R, 2 * R, 2 * R); cx.restore();
+    cx.globalCompositeOperation = 'source-over';
+  }
+  const sd = M.sub.n / 4, sdir = ((Math.round(sub.h / 6.2832 * sd) % sd) + sd) % sd, si = sdir * 4 + (Math.floor(t * 12) % 4);
+  cell(A.sub, M.sub, si, sub.x, sub.y, camx, camy);
+  if (glow) {                                               // everything self-lit, added on top so it ignores the dark
+    cx.globalCompositeOperation = 'lighter';
+    if (bd) { cx.globalAlpha = 1 - bd.fog * 0.5; cell(bd.g, bd.m, bd.i, bd.wx, bd.wy, camx, camy); cx.globalAlpha = 1; }
+    for (const e of vis) e.wit ? cell(A.witG, M.wit, e.i, e.x, e.y, camx, camy) : cell(A.sharkG, M.shark, e.i, e.x, e.y, camx, camy);
+    cell(A.subG, M.sub, si, sub.x, sub.y, camx, camy);
+    cx.globalCompositeOperation = 'source-over';
+  }
+  return vis.length;
+}
+
+// ---- timing
+let ft = [], last = 0, hudT = 0, hz = 60, onScreen = 0;
+function resetStats() { ft = []; }
+function stats() { if (ft.length < 5) return null; const s = [...ft].sort((a, b) => a - b), avg = ft.reduce((a, b) => a + b, 0) / ft.length; return {fps: 1000 / avg, avg, worst: s[Math.floor(s.length * 0.95)]}; }
+function frame(now) {
+  requestAnimationFrame(frame);
+  if (!A || !MAN) return;
+  const dtm = now - last; last = now; if (dtm > 0 && dtm < 500) { ft.push(dtm); if (ft.length > 90) ft.shift(); }
+  const dt = Math.min(0.05, dtm / 1000 || 0.016), t = (now - T0) / 1000;
+  step(dt, t); onScreen = draw(t);
+  if (now - hudT > 400) {
+    hudT = now; const s = stats(); if (!s) return;
+    hz = Math.max(hz, Math.round(s.fps / 30) * 30 || 60);
+    $('fps').firstChild.nodeValue = s.fps.toFixed(0); $('ms').textContent = s.avg.toFixed(1) + ' ms'; $('worst').textContent = s.worst.toFixed(1) + ' ms'; $('spr').textContent = drawn + ' / frame';
+    const v = $('verdict'), r = s.fps / hz;
+    v.className = r > 0.92 ? '' : r > 0.7 ? 'warn' : 'bad';
+    v.textContent = r > 0.92 ? `holding ${hz} fps` : r > 0.7 ? 'dropping frames' : 'too heavy';
+    limitTick(s);
+  }
+}
+
+// ---- find the limit: step the count up until the frame rate falls off
+let lim = null;
+function limitTick(s) {
+  if (!lim) return;
+  if (performance.now() - lim.t < 2200) return;
+  const ok = s.fps > hz * 0.92;
+  if (ok) lim.best = S.n;
+  const next = COUNTS[COUNTS.indexOf(S.n) + 1];
+  if (ok && next) { S.n = next; setCount(); lim.t = performance.now(); $('note').innerHTML = `Testing <b>${S.n}</b> enemies…`; return; }
+  const tl = TIERS[S.tier].label, ps = PASSES.find(p => p[0] === S.pass)[1];
+  $('note').innerHTML = lim.best ? `This device holds <b>${lim.best}${ok ? '+' : ''} enemies</b> at ${hz} fps (pixels ${tl}, passes ${ps}). At ${S.n}: ${s.fps.toFixed(0)} fps.` : `Below ${hz} fps even at ${COUNTS[0]} enemies with these settings (${s.fps.toFixed(0)} fps).`;
+  lim = null;
+}
+$('limit').addEventListener('click', () => { S.n = COUNTS[0]; setCount(); lim = {t: performance.now(), best: 0}; $('note').innerHTML = `Testing <b>${S.n}</b> enemies…`; });
+$('boss').addEventListener('click', sendBoss);
+
+function point(ev) { const r = cv.getBoundingClientRect(); sub.tx = sub.x - VW / 2 + (ev.clientX - r.left); sub.ty = sub.y - VH * 0.55 + (ev.clientY - r.top); }
+let down = false;
+cv.addEventListener('pointerdown', e => { down = true; point(e); });
+cv.addEventListener('pointermove', e => { if (down) point(e); });
+addEventListener('pointerup', () => { down = false; });
+
+(async function boot() {
+  try {
+    MAN = await (await fetch('atlas/manifest.json')).json();
+    const q = location.hash.slice(1).match(/^([abc])-(\d+)-(bare|glow|full)$/);   // e.g. #c-500-full, used by the bench script
+    if (q) { S.tier = q[1]; S.n = +q[2]; S.pass = q[3]; if (!COUNTS.includes(S.n)) COUNTS.push(S.n); paintP(); }
+    sc = TIERS[S.tier].s; resize(); await setTier(S.tier); setCount(); T0 = performance.now(); last = T0;
+    window.__stress = {S, stats, bench(n) { const t0 = performance.now(); for (let i = 0; i < n; i++) { step(1 / 60, i / 60); draw(i / 60); cx.getImageData(0, 0, 1, 1); } return (performance.now() - t0) / n; }, setCount, setTier, resetStats, get drawn() { return drawn; }, get onScreen() { return onScreen; }};
+    requestAnimationFrame(frame);
+  } catch (err) { $('verdict').textContent = 'could not load the art'; $('verdict').className = 'bad'; $('note').textContent = String(err); }
+})();
+</script>
+</body>
+</html>
