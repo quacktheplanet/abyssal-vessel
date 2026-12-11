@@ -60,13 +60,17 @@ RAMPS = {
     'hull':   hexs('#161b28', '#2c3648', '#4d5a6e', '#7b8794', '#a9b1b0', '#d3d5c8', '#f1eee0'),
     'brass':  hexs('#3a2410', '#7a4a16', '#c07a22', '#f0b040', '#ffe49a'),
     'dark':   hexs('#06070c', '#10131c', '#1c212e', '#2c3344'),
+    'rust':   hexs('#0b0706', '#1c110c', '#321e15', '#4e2f20', '#70462e', '#986747', '#c89468'),
+    'glass':  hexs('#05121b', '#0a2531', '#133f4d', '#22606c', '#3f8b95', '#7fc0c4'),
     # self-lit: these ignore the darkness and get a glow halo
     'violet': hexs('#2c0f5c', '#5a22b8', '#8a48f6', '#b98cff', '#ecdcff'),
     'red':    hexs('#4a0810', '#9c1020', '#f02c30', '#ff7a5c', '#ffdcc0'),
     'teal':   hexs('#0a3a44', '#14808c', '#34ccc8', '#8ef6e6', '#e6fff8'),
+    'amber':  hexs('#4a1c04', '#a04a0c', '#f08a20', '#ffc45c', '#fff0c4'),
+    'magenta': hexs('#48083a', '#9c1478', '#ee3cbc', '#ff8ce0', '#ffe0f8'),
     'pupil':  hexs('#0a0314', '#0a0314'),
 }
-EMISSIVE = {'violet', 'red', 'teal'}
+EMISSIVE = {'violet', 'red', 'teal', 'amber', 'magenta'}
 RAMP_IDS = {k: i for i, k in enumerate(RAMPS)}
 PALETTE = np.concatenate(list(RAMPS.values()))            # global palette (rgb rows)
 RAMP_OFF = np.cumsum([0] + [len(v) for v in RAMPS.values()])[:-1]

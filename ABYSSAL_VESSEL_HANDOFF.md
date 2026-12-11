@@ -2,7 +2,7 @@
 
 A handoff for picking up development of **Abyssal Vessel** in a fresh session (Claude Code, GitHub, or otherwise). Read this top to bottom once; it covers what the game is, how it's built, every system, the dev/test workflow, the current state, known issues, and the roadmap.
 
-**Current version:** v5.2
+**Current version:** v5.3
 **Format:** a single self-contained HTML file (`index.html`) — HTML + CSS + one inline `<script>`. No build step, no dependencies, no external assets. Open it in a browser and it runs. A committed headless test harness lives in `test/` (Node, no browser needed).
 
 > **v5.2 (Dec 2026):** an automated **balance lab** and **balance gates** (`node test/lab-gates.mjs`), plus the difficulty redesign they drove: a field director keeps a swarm on you that grows with depth, nothing can be killed before it's on screen, encircling rings and lunging hunters stop "run away forever", risers never surface under the vessel, heal loops and i-frame stacking are closed, and every weapon/evolution is checked against the others. See §4e.
@@ -139,7 +139,7 @@ Artifact list (offense / defense / new-weapon / utility):
 ### Level-up + the Skip option
 On reaching `xpToNext`, `levelUp()` increments level, raises the threshold (×1.45+1), records `_lastLevelCost`, and opens the upgrade screen. `presentUpgrades()` shows up to 3 cards plus a 4th muted **"Decline & Bank"** card. Skipping (`skipLevelUp()`) reverts the level/threshold and refunds **half** the spent XP toward the next level — lets you hold out for the abilities/combos you want. Selection is **weighted** toward weapons you've already invested in, and options you just skipped are downweighted so they don't repeat back-to-back. Enemy scaling is **time/zone based, not level based**, so skipping never affects difficulty.
 
-### Enemies (11)
+### Enemies (12 with the Ironjaw, see §4f)
 | id | name | notes |
 |---|---|---|
 | small_fish | Glassfin | basic |
@@ -322,6 +322,38 @@ The bot is a better dodger than most people (it sees every creature), so a human
 
 ### Toward depth-controlled descent (next)
 Everything above is keyed on `zf` (continuous zone position) and `G.t`. When the vessel can dive and climb on command, replace the time→zone mapping in `zoneProgress()` with the vessel's depth, and move the time terms (`stage.hpRamp`, the director's per-minute slope, ring size) onto depth too, keeping a small time term so loitering still gets harder. The lab and gates will carry over: forced probes would take a depth instead of a start time.
+
+## 4f. v5.3: layered pixel art, the Ironjaw
+
+**The look.** Every creature, the vessel and the two scenery fish now have a **layered pixel stack**
+(`assets/stacks/px/<id>.png`), the default (`OPTIONS.art = 'pixel'`; Options > Art Style switches back
+to the painted placeholders, `?art=painted` forces it). Same strip format and the same stack renderer
+as v5.0. What changed in the renderer:
+
+- `pixel` stacks are baked and drawn with smoothing off, at 1 art px per world px (`bakeScale: 1`).
+- `lift` (per stack, `PIXEL_LIFT = 0.6`, `?lift=` to try others) is how far each px of height is pushed
+  up the screen. The painted stacks used `STACK_TILT` (0.18), which is why they read as flat. World
+  planes and rising depth still use `STACK_TILT`.
+- `base` puts the middle of a stack on the play plane, so tall stacks stay centred on the hitbox.
+- `applyArtMode()` swaps the defs (`PIXEL_STACKS` over `STACKS`, painted values kept in
+  `_STACK_PAINTED`) and clears the bake caches; art images are cached by src in `_ART`.
+
+**Where the art comes from.** `tools/pixelgen`: each creature is a small model built in code
+(`creatures.py`), cut into horizontal slices (`slice.py`) and written out by `python3 export_stacks.py`.
+Nothing 3D runs in the game. To change a creature, edit its model and re-export; to add one, add a
+model, a row in `SETS` (export_stacks.py) and a row in `PIXEL_STACKS`. See `tools/pixelgen/README.md`.
+
+**Ironjaw** (new enemy, 12 now): armoured hunter shark, hp 70, dmg 14, speed 74, radius 14, xp 6,
+lunges like the Lanternjaw. In the pools of Abyssal Ruins (1), Hadal Depths (1.5), The Mouth (1.5).
+Pixel art only (`always: true`).
+
+**Checks.** `node test/px-preview.mjs 0.6 <outDir> [frames] [old]` captures the real game with every
+creature circling the vessel. `AV_ART=painted|pixel node test/bench.mjs`: the pixel stacks cost about
+the same as the painted ones (CPU-rasterized, 150 enemies: high 71 vs 79 ms, med 51 vs 44, low 20 vs 22).
+
+**Not done.** The surface ship and buoys, the background, lamp and weapon effects are still the smooth
+style. Glow halos are off for pixel stacks. The stress page in `tools/pixelgen/stress` is a separate
+flat-sprite test, not the game.
 
 ## 5. Dev & test workflow
 

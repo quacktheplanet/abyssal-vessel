@@ -8,7 +8,7 @@ pitched "rising at you" view. Needs Python 3, numpy, Pillow and ffmpeg.
 | File | What it does |
 |---|---|
 | `render.py` | Renderer, colour ramps, materials (armour plates, flesh, eyes, membranes, emitters), glow |
-| `creatures.py` | Models: `ironjaw` (armoured shark), `witness` (spiked eye), `leviathan` (boss), `vessel` (the sub) |
+| `creatures.py` | One model per creature: the vessel, all twelve enemies, the scenery fish |
 | `bake.py` | Bakes facings x frames in parallel, cached in `out/cache` |
 | `preview.py` | `python3 preview.py <creature> <cell>` writes a contact sheet |
 | `gif_tiers.py` | `out/style_tiers.gif`: shark and witness at four levels of detail |
@@ -16,7 +16,8 @@ pitched "rising at you" view. Needs Python 3, numpy, Pillow and ffmpeg.
 | `gif_rise.py` | `out/rise_tiers.gif`: the boss rising head-first at three pixel densities |
 | `slice.py` | Cuts a model into a layered sprite stack (slices bottom to top) and composites stacks the way the game does |
 | `gif_stack.py` | `out/stack_turn.gif`: the four creatures as stacks, turning, at three layer lifts |
-| `export_stacks.py` | Writes `assets/stacks/px/<id>.png` for the game (`?px=1`) |
+| `export_stacks.py` | Writes `assets/stacks/px/<id>.png`, the art the game uses by default |
+| `sheet_roster.py` | `out/roster.png`: every creature as a stack at five headings |
 | `export_atlas.py` | Writes the sprite atlases in `stress/atlas` |
 | `stress/index.html` | Browser stress test: enemy count, pixel density and passes against frame rate |
 

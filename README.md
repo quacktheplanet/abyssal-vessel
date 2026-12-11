@@ -2,7 +2,7 @@
 
 A deep-sea survivor-like (Vampire Survivors / Magic Survival genre) built for mobile/touch. Pilot a modular abyssal vessel through five depth zones, auto-fire weapons, collect XP, level up, fuse weapons into evolutions. Descend through escalating **stages**, each harder than the last.
 
-**Current version:** v5.2  
+**Current version:** v5.3  
 **Format:** Single self-contained HTML file — no build step, no dependencies. Open `index.html` in a browser and it runs.
 
 ## Features

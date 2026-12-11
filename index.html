@@ -458,7 +458,7 @@
   <div class="corners"></div>
   <div class="corners-2"></div>
   <div class="title">ABYSSAL<br>VESSEL</div>
-  <div class="subtitle">DESCENT PROTOCOL · MK VII · v5.2</div>
+  <div class="subtitle">DESCENT PROTOCOL · MK VII · v5.3</div>
   <div class="flavor">
     The trench answers when called.<br>
     Every expedition before this one is silent.<br>
@@ -603,7 +603,7 @@
 // tear down the previous instance: cancel its animation loop, clear any
 // leftover error banner, and reset shared state — then start fresh.
 (function freshStart() {
-  try { console.log('ABYSSAL VESSEL v5.2'); } catch (e) {}
+  try { console.log('ABYSSAL VESSEL v5.3'); } catch (e) {}
   // Cancel the previous instance's RAF loop, if any.
   if (window.__avRaf) {
     try { cancelAnimationFrame(window.__avRaf); } catch (e) {}
@@ -2075,6 +2075,25 @@ const ENEMIES = {
       ctx.restore();
     }
   },
+  ironjaw: {
+    name: 'Ironjaw',
+    hp: 70, dmg: 14, speed: 74, radius: 14,
+    color: '#ff4a4a', glow: 16, xp: 6,
+    behavior: 'chase',
+    lunge: { range: 170, mult: 2.3, cd: 4.5 }, // armoured hunter: circles in, then strikes
+    draw(ctx, e) {
+      ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.angle);
+      ctx.shadowBlur = 14; ctx.shadowColor = '#ff4a4a';
+      ctx.fillStyle = e.flash ? '#fff' : '#2a2c38'; ctx.strokeStyle = e.flash ? '#fff' : '#8a94a4'; ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(24, 0); ctx.quadraticCurveTo(10, -9, -8, -5); ctx.lineTo(-20, -9); ctx.lineTo(-16, 0); ctx.lineTo(-20, 9); ctx.lineTo(-8, 5);
+      ctx.quadraticCurveTo(10, 9, 24, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(6, -6); ctx.lineTo(-4, -17); ctx.lineTo(-3, -6); ctx.moveTo(6, 6); ctx.lineTo(-4, 17); ctx.lineTo(-3, 6); ctx.stroke();
+      ctx.fillStyle = '#ff4a4a';
+      ctx.beginPath(); ctx.arc(17, -3.5, 1.5, 0, Math.PI * 2); ctx.arc(17, 3.5, 1.5, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+  },
   void_maw: {
     name: 'Void Maw',
     sprite: 'void_maw', // pre-wired; vector until art is set
@@ -2480,9 +2499,9 @@ function damagePlayer(dmg) {
 const ZONES = [
   { name: 'Continental Shelf', maxT: 65,  pool: { small_fish: 7, crab: 3 }, spawnRate: 0.65 },
   { name: 'Twilight Zone',     maxT: 250, pool: { small_fish: 5, crab: 3, jelly: 3, squid: 1.5 }, spawnRate: 0.70 },
-  { name: 'Abyssal Ruins',     maxT: 510, pool: { small_fish: 4, jelly: 4, squid: 2, wreck_drone: 2.5, tentacle: 2 }, spawnRate: 0.75 },
-  { name: 'Hadal Depths',      maxT: 870, pool: { small_eye: 4, jelly: 2, squid: 2, wreck_drone: 3, tentacle: 3, eye_cluster: 2, void_maw: 1.5 }, spawnRate: 0.80 },
-  { name: 'The Mouth',         maxT: Infinity, pool: { small_eye: 4, tentacle: 3, eye_cluster: 3, void_maw: 2, anglerfish: 1.5, leviathan: 0.5 }, spawnRate: 0.85 },
+  { name: 'Abyssal Ruins',     maxT: 510, pool: { small_fish: 4, jelly: 4, squid: 2, wreck_drone: 2.5, tentacle: 2, ironjaw: 1 }, spawnRate: 0.75 },
+  { name: 'Hadal Depths',      maxT: 870, pool: { small_eye: 4, jelly: 2, squid: 2, wreck_drone: 3, tentacle: 3, eye_cluster: 2, void_maw: 1.5, ironjaw: 1.5 }, spawnRate: 0.80 },
+  { name: 'The Mouth',         maxT: Infinity, pool: { small_eye: 4, tentacle: 3, eye_cluster: 3, void_maw: 2, anglerfish: 1.5, ironjaw: 1.5, leviathan: 0.5 }, spawnRate: 0.85 },
 ];
 
 // =========================================================================
@@ -3797,7 +3816,7 @@ function drawSprite(ctx, id, e, rot) {
 //  vector draw() functions remain as the 'classic' renderer and as fallback.
 // =========================================================================
 const STACK_CAM_D = 1000;   // camera height over the play plane (world px). Lower = stronger 3D.
-let STACK_TILT = 0.18;      // slight 3/4 pitch: each px of height also shifts up this much. 0 = pure top-down.
+const STACK_TILT = 0.18;    // slight 3/4 pitch: each px of height also shifts up this much. 0 = pure top-down.
 // Detail tiers. high: every creature draws every slice. med: TALL creatures
 // (height >= STACK_TALL — the risers and bosses, where the 3D reads most)
 // keep full stacks; swarm fodder draws ONE pre-composited image from a baked
@@ -4034,6 +4053,17 @@ const STACKS = {
     glow: { c: '255,91,223', r: 11, a: 0.38 },
     paint(g, t, f) { _eyeSlice(g, 0, 0, t * 12, 6, 6.2, f); },
   },
+  // ---------------- Ironjaw — armoured hunter shark (v5.3) ----------------
+  // Pixel art only (PIXEL_STACKS.ironjaw); this paint is the stand-in until it loads.
+  ironjaw: {
+    r: 36, slices: 13, height: 19.5, frames: 8, fps: 8, rotate: 'heading', shade: 0.5,
+    glow: { c: '255,74,74', r: 12, a: 0 },
+    paint(g, t, f) {
+      const p = _dome(t, 0.45, 0.8);
+      _fishPath(g, 54 * (0.75 + 0.25 * p), 8.5 * p, Math.sin(f / 8 * TAU) * 0.5, t > 0.3 && t < 0.7 ? 9 : 0, 9);
+      g.fillStyle = '#3a3e4c'; g.fill();
+    },
+  },
   // ---------------- Lanternjaw — anglerfish, rises from below ----------------
   // anim: slow jaw gape, lure bobbing on its stalk, lazy tail
   anglerfish: {
@@ -4236,7 +4266,7 @@ function bakeStack(id) {
   if (!_stackBakeScale) _stackBakeScale = Math.min(2, Math.max(1, DPR || 1));
   const bs = d.bakeScale ? Math.min(_stackBakeScale, d.bakeScale) : _stackBakeScale;
   const cell = Math.ceil(d.r * 2 * bs);
-  const img = d._img; // real art (PNG slice strip) once loaded, else the painted placeholder
+  const img = (d.src && _ART[d.src]) || null; // real art (PNG slice strip) once loaded, else the painted placeholder
   const n = d.slices;
   const srcCell = img ? img.width / n : 0;
   const F = img ? Math.max(1, Math.round(img.height / srcCell)) : (d.frames || 1);
@@ -4309,7 +4339,8 @@ function getPoses(s) {
   s.poses = null;
   try {
     const d = s.d, pbs = d.pixel ? s.bs : s.bs * 0.75, n = s.n;
-    const tiltW = d.height * STACK_TILT;
+    const lift = d.lift ?? STACK_TILT;
+    const tiltW = d.height * lift;
     const P = d.r * 2 + tiltW + 2;              // pose cell, world px
     const pc = Math.ceil(P * pbs);
     let A = 32, Fp = s.F;
@@ -4328,7 +4359,7 @@ function getPoses(s) {
         const ox = a * pc + pc / 2, oy = row * pc + pc / 2 + tiltW * pbs / 2;
         for (let i = 0; i < n; i++) {
           const b = s.box[i]; if (!b[2]) continue;
-          g.setTransform(pbs * co, pbs * si, -pbs * si, pbs * co, ox, oy - i * dh * STACK_TILT * pbs);
+          g.setTransform(pbs * co, pbs * si, -pbs * si, pbs * co, ox, oy - i * dh * lift * pbs);
           g.drawImage(s.cv, i * s.cell + b[0], srcRow * s.cell + b[1], b[2], b[3],
             b[0] / s.bs - d.r, b[1] / s.bs - d.r, b[2] / s.bs, b[3] / s.bs);
         }
@@ -4348,43 +4379,74 @@ function getStack(id) {
 }
 function bakeAllStacks() { for (const id in STACKS) getStack(id); }
 // Real art: set STACKS[id].src = 'assets/stacks/<id>.png' (see assets/README).
-// Loads async; until it arrives (or if it fails) the painted placeholder is
-// used. On load the type's cache is dropped so the next draw re-bakes from art.
-// PIXEL-ART PREVIEW (v5.3, opt-in): layered pixel stacks sliced from the models
-// in tools/pixelgen (export_stacks.py). Open the game with ?px=1 to swap them in
-// for the creatures that have one; ?tilt=0.55 sets how far each layer is lifted
-// (STACK_TILT). Nothing changes without the query string. `pixel` keeps the
-// slices unsmoothed; `base` puts the middle of the stack on the play plane so a
-// taller stack and a stronger tilt stay centred on the hitbox.
+// PIXEL ART (v5.3): layered pixel stacks sliced from the models in
+// tools/pixelgen (python3 export_stacks.py -> assets/stacks/px/<id>.png, same
+// strip layout as any stack art: columns = slices bottom -> top, rows = frames).
+// OPTIONS.art picks them ('pixel', the default) or the earlier painted
+// placeholders ('painted'). Per stack: `pixel` bakes and draws unsmoothed,
+// `lift` is how far each px of height is pushed up the screen (the painted
+// stacks use STACK_TILT), and `base` puts the middle of the stack on the play
+// plane so a tall, strongly lifted stack stays centred on its hitbox.
+// ?art=painted|pixel and ?lift=0..1.2 in the address override for testing.
+let PIXEL_LIFT = 0.6;
 const PIXEL_STACKS = {
-  vessel:      { src: 'assets/stacks/px/vessel.png',      r: 32, slices: 20, height: 28.7 },
-  small_eye:   { src: 'assets/stacks/px/small_eye.png',   r: 14, slices: 10, height: 11.4 },
-  eye_cluster: { src: 'assets/stacks/px/eye_cluster.png', r: 21, slices: 14, height: 17.9 },
-  anglerfish:  { src: 'assets/stacks/px/anglerfish.png',  r: 35, slices: 13, height: 18.5, fps: 8 }, // armoured shark standing in
-  leviathan:   { src: 'assets/stacks/px/leviathan.png',   r: 72, slices: 26, height: 40, fps: 7 },
+  vessel:      { r: 32, slices: 20, height: 28.7, frames: 4 },
+  small_fish:  { r: 15, slices: 6,  height: 5,    frames: 6 },
+  crab:        { r: 22, slices: 8,  height: 15.1, frames: 4 },
+  jelly:       { r: 23, slices: 16, height: 27.2, frames: 6 },
+  squid:       { r: 22, slices: 10, height: 11.1, frames: 6 },
+  wreck_drone: { r: 22, slices: 14, height: 19.8, frames: 3 },
+  tentacle:    { r: 27, slices: 24, height: 41.1, frames: 6 },
+  small_eye:   { r: 14, slices: 10, height: 11.4, frames: 3 },
+  eye_cluster: { r: 21, slices: 14, height: 17.9, frames: 3 },
+  anglerfish:  { r: 35, slices: 22, height: 37.6, frames: 4 },
+  void_maw:    { r: 27, slices: 8,  height: 11.9, frames: 4 },
+  ironjaw:     { r: 36, slices: 13, height: 19.5, frames: 8, always: true }, // new in v5.3: has no painted version
+  leviathan:   { r: 72, slices: 26, height: 40,   frames: 8, fps: 7 },
+  minnow:      { r: 7,  slices: 3,  height: 1.9,  frames: 4 },
+  lanternfish: { r: 8,  slices: 3,  height: 2.1,  frames: 4 },
 };
-(function pixelPreview() {
-  if (typeof location === 'undefined' || !location.search) return;
-  let q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
-  const t = parseFloat(q.get('tilt'));
-  if (t >= 0 && t <= 1.2) STACK_TILT = t;
-  if (q.get('px') !== '1') return;
-  for (const id in PIXEL_STACKS) {
-    if (!STACKS[id]) continue;
-    const o = PIXEL_STACKS[id];
-    Object.assign(STACKS[id], o, { pixel: true, bakeScale: 1, base: o.height / 2, artShade: 0 });
-    if (STACKS[id].glow) STACKS[id].glow = Object.assign({}, STACKS[id].glow, { a: 0 });
+const _STACK_PAINTED = {}; // each stack's painted def, kept so the option can switch back
+const _ART = {};           // loaded art images by src
+function applyArtMode() {
+  let mode = OPTIONS.art;
+  if (typeof location !== 'undefined' && location.search) {
+    try {
+      const q = new URLSearchParams(location.search), a = q.get('art'), l = parseFloat(q.get('lift'));
+      if (a === 'painted' || a === 'pixel') mode = a;
+      if (l >= 0 && l <= 1.2) PIXEL_LIFT = l;
+    } catch (e) { /* keep the saved option */ }
   }
-})();
+  for (const id in PIXEL_STACKS) {
+    const d = STACKS[id], o = PIXEL_STACKS[id];
+    if (!d) continue;
+    if (!_STACK_PAINTED[id]) {
+      const k = _STACK_PAINTED[id] = {};
+      for (const f of ['src', 'r', 'slices', 'height', 'frames', 'fps', 'glow', 'pixel', 'bakeScale', 'base', 'lift', 'artShade']) k[f] = d[f];
+    }
+    Object.assign(d, _STACK_PAINTED[id]);
+    if (mode !== 'painted' || o.always) {
+      Object.assign(d, { src: 'assets/stacks/px/' + id + '.png', r: o.r, slices: o.slices, height: o.height, frames: o.frames,
+        pixel: true, bakeScale: 1, base: o.height / 2, lift: PIXEL_LIFT, artShade: 0 });
+      if (o.fps) d.fps = o.fps;
+      if (d.glow) d.glow = Object.assign({}, d.glow, { a: 0 });
+    }
+    delete _stackCache[id];
+  }
+  loadStackArt();
+}
+// Art loads async; until it arrives (or if it fails) the painted placeholder is
+// used. On load every stack using that file drops its cache and re-bakes.
 function loadStackArt() {
   if (typeof Image === 'undefined') return;
   for (const id in STACKS) {
-    const d = STACKS[id];
-    if (!d.src) continue;
+    const src = STACKS[id].src;
+    if (!src || src in _ART) continue;
+    _ART[src] = null;
     try {
       const img = new Image();
-      img.onload = () => { d._img = img; delete _stackCache[id]; };
-      img.src = d.src;
+      img.onload = () => { _ART[src] = img; for (const k in STACKS) if (STACKS[k].src === src) delete _stackCache[k]; };
+      img.src = src;
     } catch (e) { /* keep placeholder */ }
   }
 }
@@ -4430,11 +4492,12 @@ function drawStackAt(s, x, y, z, ang, row, alpha, tier) {
   if (tier === 'low' && row !== s.deepRow) {
     const ps = getPoses(s);
     if (ps) {
+      const lift = d.lift ?? STACK_TILT;
       const k = STACK_CAM_D / (STACK_CAM_D + z);
       const a = ((Math.round(ang / TAU * ps.A) % ps.A) + ps.A) % ps.A;
       const pr = row === s.flashRow ? ps.Fp : (row < ps.Fp ? row : 0);
       const sc = k * DPR;
-      rc.setTransform(sc, 0, 0, sc, (cx + rx * k) * DPR, (cy + ry * k + (z + (d.base || 0)) * STACK_TILT) * DPR);
+      rc.setTransform(sc, 0, 0, sc, (cx + rx * k) * DPR, (cy + ry * k + z * STACK_TILT + (d.base || 0) * lift) * DPR);
       rc.drawImage(ps.cv, a * ps.pc, pr * ps.pc, ps.pc, ps.pc, -ps.P / 2, -ps.P / 2 - ps.tiltW / 2, ps.P, ps.P);
       return;
     }
@@ -4444,14 +4507,14 @@ function drawStackAt(s, x, y, z, ang, row, alpha, tier) {
   const m = Math.min(n, Math.max(2, Math.round(n * q)));
   const dh = n > 1 ? d.height / (n - 1) : 0;
   const co = Math.cos(ang), si = Math.sin(ang);
-  const r = d.r, sy0 = row * cell;
+  const r = d.r, sy0 = row * cell, base = d.base || 0, lift = d.lift ?? STACK_TILT;
   for (let j = 0; j < m; j++) {
     const i = m === n ? j : Math.round(j * (n - 1) / (m - 1));
     const b = box[i];
     if (!b[2]) continue;
-    const h = i * dh - z - (d.base || 0);
+    const h = i * dh - z - base;
     const k = STACK_CAM_D / (STACK_CAM_D - h);
-    const px = cx + rx * k, py = cy + ry * k - h * STACK_TILT;
+    const px = cx + rx * k, py = cy + ry * k + z * STACK_TILT - (i * dh - base) * lift;
     const sc = k * DPR;
     rc.setTransform(sc * co, sc * si, -sc * si, sc * co, px * DPR, py * DPR);
     rc.drawImage(s.cv, i * cell + b[0], sy0 + b[1], b[2], b[3], b[0] / bs - r, b[1] / bs - r, b[2] / bs, b[3] / bs);
@@ -6075,7 +6138,9 @@ const OPTIONS = Object.assign({
   renderer: 'layered',  // 'layered' (sprite stacks) | 'classic' (original vector)
   surfaceIntro: true,   // open each run at the surface beside the support ship, then dive
   stackQuality: 'auto', // creature detail: auto | high | med | low (see STACK_TIERS)
+  art: 'pixel',         // creature art: 'pixel' (layered pixel stacks) | 'painted' (the earlier soft placeholders)
 }, SAVE.options || {});
+applyArtMode();
 // Applied per-run at startGame (gameplay-affecting options). Render-affecting
 // options are read live from OPTIONS where they're used.
 function applyOptionsToRun() {
@@ -6260,6 +6325,10 @@ const OPTION_SCHEMA = [
     values: ['layered', 'classic'], labels: ['LAYERED', 'CLASSIC'],
   },
   {
+    key: 'art', name: 'Art Style', desc: 'Layered pixel art or the earlier painted look.', type: 'cycle',
+    values: ['pixel', 'painted'], labels: ['PIXEL', 'PAINTED'],
+  },
+  {
     key: 'stackQuality', name: 'Layer Detail', desc: 'Slices per creature. Lower = faster on old phones.', type: 'cycle',
     values: ['auto', 'high', 'med', 'low'], labels: ['AUTO', 'HIGH', 'MEDIUM', 'LOW'],
   },
@@ -6303,6 +6372,7 @@ function renderOptions() {
       }
       SAVE.options = OPTIONS;
       persistSave();
+      if (o.key === 'art') applyArtMode();
       renderOptions();
     };
     ctrl.addEventListener('click', cycle);

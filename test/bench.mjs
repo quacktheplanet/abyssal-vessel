@@ -39,13 +39,14 @@ page.on('pageerror', e => errors.push(e.message));
 // AV_ONLY="layered:med,classic:high" limits the configs run.
 const ONLY = process.env.AV_ONLY ? process.env.AV_ONLY.split(',').map(s => s.split(':')) : null;
 await page.addInitScript((only) => { window.__avExpose = true; if (only) window.__benchOnly = only; }, ONLY);
-await page.goto(`http://127.0.0.1:${PORT}/index.html`);
-await page.waitForTimeout(600);
+// AV_ART=painted|pixel forces the creature art (default: the saved option, i.e. pixel)
+await page.goto(`http://127.0.0.1:${PORT}/index.html` + (process.env.AV_ART ? '?art=' + process.env.AV_ART : ''));
+await page.waitForTimeout(1200);
 
 const results = await page.evaluate(async ({ COUNTS }) => {
   const av = window.__av;
   const out = {};
-  const mix = ['small_fish','small_fish','small_fish','small_eye','crab','jelly','squid','wreck_drone','tentacle','eye_cluster','anglerfish','void_maw','leviathan'];
+  const mix = ['small_fish','small_fish','small_fish','small_eye','crab','jelly','squid','wreck_drone','tentacle','eye_cluster','anglerfish','void_maw','leviathan','ironjaw'];
   const configs = 'stackQuality' in av.OPTIONS
     ? [['classic', 'high'], ['layered', 'high'], ['layered', 'med'], ['layered', 'low']]
     : [['classic', 'n/a']];

@@ -29,13 +29,14 @@ def _frame(job):
     return out, em
 
 
-def stack(name, cell, n, scale=1.0, frames=8, model_kw=None, ao_lo=0.68, times=None, render_kw=None):
+def stack(name, cell, n, scale=1.0, frames=8, model_kw=None, ao_lo=0.68, times=None, render_kw=None, zfloor=None):
     """-> dict(rgba [F, cell, n*cell, 4], emis, height (world px, bottom slice to top), n, cell)."""
     mk = model_kw or {}
     src = [os.path.getmtime(os.path.join(HERE, f)) for f in ('render.py', 'creatures.py', 'slice.py')]
-    key = hashlib.md5(json.dumps([name, cell, n, scale, frames, mk, ao_lo, times, render_kw, src], sort_keys=True, default=str).encode()).hexdigest()[:12]
+    key = hashlib.md5(json.dumps([name, cell, n, scale, frames, mk, ao_lo, times, render_kw, zfloor, src], sort_keys=True, default=str).encode()).hexdigest()[:12]
     f = os.path.join(CACHE, f'stack_{name}_{key}.npz')
     lo, hi = zrange(name, scale, frames, mk)
+    if zfloor is not None: lo = max(lo, zfloor)          # ignore what is buried below this height
     if os.path.exists(f):
         d = np.load(f); rgba, emis = d['rgba'], d['emis']
     else:
