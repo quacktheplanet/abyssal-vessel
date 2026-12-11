@@ -1538,7 +1538,7 @@ const WEAPONS = {
     desc: 'A dense, fast double-ring of shards becomes an impenetrable wall.',
     baseCD: 0.5,
     maxLevel: 1,
-    levels: [{ dmg: 34, count: 10, radius: 100, speed: 4.0 }],
+    levels: [{ dmg: 38, count: 10, radius: 112, speed: 4.4 }],
     levelDesc: () => ['Ten shards, twin rings, lethal contact.'],
     fire(w, p) {
       const s = this.levels[0];
@@ -1563,7 +1563,7 @@ const WEAPONS = {
     desc: 'A full fleet of rapid-fire sentries surrounds and overwhelms.',
     baseCD: 0.5,
     maxLevel: 1,
-    levels: [{ dmg: 32, count: 5, range: 420, fireRate: 0.36, projSpeed: 540 }],
+    levels: [{ dmg: 35, count: 5, range: 420, fireRate: 0.34, projSpeed: 540 }],
     levelDesc: () => ['Five sentries, relentless fire.'],
     fire(w, p) {
       const s = this.levels[0];
@@ -2077,10 +2077,10 @@ const ENEMIES = {
   },
   ironjaw: {
     name: 'Ironjaw',
-    hp: 70, dmg: 14, speed: 74, radius: 14,
+    hp: 55, dmg: 12, speed: 68, radius: 14,
     color: '#ff4a4a', glow: 16, xp: 6,
     behavior: 'chase',
-    lunge: { range: 170, mult: 2.3, cd: 4.5 }, // armoured hunter: circles in, then strikes
+    lunge: { range: 160, mult: 2.0, cd: 5 }, // armoured hunter: closes in, then strikes
     draw(ctx, e) {
       ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.angle);
       ctx.shadowBlur = 14; ctx.shadowColor = '#ff4a4a';
@@ -2499,8 +2499,8 @@ function damagePlayer(dmg) {
 const ZONES = [
   { name: 'Continental Shelf', maxT: 65,  pool: { small_fish: 7, crab: 3 }, spawnRate: 0.65 },
   { name: 'Twilight Zone',     maxT: 250, pool: { small_fish: 5, crab: 3, jelly: 3, squid: 1.5 }, spawnRate: 0.70 },
-  { name: 'Abyssal Ruins',     maxT: 510, pool: { small_fish: 4, jelly: 4, squid: 2, wreck_drone: 2.5, tentacle: 2, ironjaw: 1 }, spawnRate: 0.75 },
-  { name: 'Hadal Depths',      maxT: 870, pool: { small_eye: 4, jelly: 2, squid: 2, wreck_drone: 3, tentacle: 3, eye_cluster: 2, void_maw: 1.5, ironjaw: 1.5 }, spawnRate: 0.80 },
+  { name: 'Abyssal Ruins',     maxT: 510, pool: { small_fish: 4, jelly: 4, squid: 2, wreck_drone: 2.5, tentacle: 2 }, spawnRate: 0.75 },
+  { name: 'Hadal Depths',      maxT: 870, pool: { small_eye: 4, jelly: 2, squid: 2, wreck_drone: 3, tentacle: 3, eye_cluster: 2, void_maw: 1.5, ironjaw: 1 }, spawnRate: 0.80 },
   { name: 'The Mouth',         maxT: Infinity, pool: { small_eye: 4, tentacle: 3, eye_cluster: 3, void_maw: 2, anglerfish: 1.5, ironjaw: 1.5, leviathan: 0.5 }, spawnRate: 0.85 },
 ];
 

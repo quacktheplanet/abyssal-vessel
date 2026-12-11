@@ -343,9 +343,17 @@ as v5.0. What changed in the renderer:
 Nothing 3D runs in the game. To change a creature, edit its model and re-export; to add one, add a
 model, a row in `SETS` (export_stacks.py) and a row in `PIXEL_STACKS`. See `tools/pixelgen/README.md`.
 
-**Ironjaw** (new enemy, 12 now): armoured hunter shark, hp 70, dmg 14, speed 74, radius 14, xp 6,
-lunges like the Lanternjaw. In the pools of Abyssal Ruins (1), Hadal Depths (1.5), The Mouth (1.5).
-Pixel art only (`always: true`).
+**Ironjaw** (new enemy, 12 now): armoured hunter shark, hp 55, dmg 12, speed 68, radius 14, xp 6,
+lunges like the Lanternjaw (range 160, x2.0, every 5 s). Deep zones only: Hadal Depths (weight 1) and
+The Mouth (1.5). Pixel art only (`always: true`). A first cut (hp 70, dmg 14, also in Abyssal Ruins)
+dropped the stage II clear rate to 4% and failed three gates, so it was softened and moved deeper.
+
+**Rebalance that came with it.** The shark thins out the two weakest evolutions, so both got a lift:
+Halo Array dmg 34 > 38, radius 100 > 112, speed 4.0 > 4.4 (reach matters more than damage here: at
+dmg 44 with the old radius it stayed weak and made the top build unkillable); Drone Fleet dmg 32 > 35,
+fire rate 0.36 > 0.34. `node test/lab-evo.mjs` checks just those two gates in about 10 s.
+Gates after: all 12 pass. Stage I clear 61% (was 64%), stage II 14% (was 28%), stage III 0% (was 8%),
+endless IV median 330 s. The deep game is harder than v5.2; raise the shark's weights or stats with care.
 
 **Checks.** `node test/px-preview.mjs 0.6 <outDir> [frames] [old]` captures the real game with every
 creature circling the vessel. `AV_ART=painted|pixel node test/bench.mjs`: the pixel stacks cost about
