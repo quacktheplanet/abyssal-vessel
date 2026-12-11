@@ -243,8 +243,12 @@ class Membrane(Mat):
 
 # ---------------------------------------------------------------- render
 def render(model, size, scale=1.0, ss=3, yaw=0.0, pitch=0.0, roll=0.0, cam_h=None, t=0.0,
-           pixel=True, light=(0.75, 0.0, 0.66), head_x=None, tail_x=None, center=(0.5, 0.5), outline=True, fall_lo=0.42):
-    """Returns dict: rgba (uint8 HxWx4), emis (bool HxW), z (float HxW, model units; -inf outside)."""
+           pixel=True, light=(0.75, 0.0, 0.66), head_x=None, tail_x=None, center=(0.5, 0.5), outline=True, fall_lo=0.42,
+           clip=None, clip_ao=1.0):
+    """Returns dict: rgba (uint8 HxWx4), emis (bool HxW), z (float HxW, model units; -inf outside).
+    clip=(z0, z1) renders one horizontal SLICE of the model for a sprite stack: every pixel where the
+    solid crosses that height band, coloured by the surface there (true top if it lies in the band,
+    else the cut face). clip_ao darkens the whole slice (lower slices sit in more shadow)."""
     P, R, M, U, K, T, W, F, V = model.arrays()
     S = scale * ss; N = size * ss
     Rm = rot(yaw, pitch, roll)
@@ -253,9 +257,13 @@ def render(model, size, scale=1.0, ss=3, yaw=0.0, pitch=0.0, roll=0.0, cam_h=Non
     px = center[0] * N + Pv[:, 0] * S * fac; py = center[1] * N + Pv[:, 1] * S * fac
     pz = Pv[:, 2] * S; pr = R * S * fac
     zbuf = np.full((N, N), -1e9); idx = np.full((N, N), -1, np.int32)
+    over = np.full((N, N), 1e9)
+    if clip is not None: zb_, zt_ = clip[0] * S, clip[1] * S
     xs = np.arange(N) + 0.5
     for i in np.argsort(pz + pr):
         r = pr[i]
+        if clip is not None and (pz[i] - r >= zt_ or pz[i] + r < zb_):
+            continue
         x0, x1 = max(0, int(px[i] - r)), min(N, int(px[i] + r) + 2)
         y0, y1 = max(0, int(py[i] - r)), min(N, int(py[i] + r) + 2)
         if x0 >= x1 or y0 >= y1:
@@ -263,12 +271,22 @@ def render(model, size, scale=1.0, ss=3, yaw=0.0, pitch=0.0, roll=0.0, cam_h=Non
         dx = xs[x0:x1] - px[i]; dy = xs[y0:y1] - py[i]
         h2 = r * r - (dy[:, None] ** 2 + dx[None, :] ** 2)
         m = h2 > 0
-        zz = pz[i] + np.sqrt(np.where(m, h2, 0))
-        sub = zbuf[y0:y1, x0:x1]; upd = m & (zz > sub)
+        root = np.sqrt(np.where(m, h2, 0)); zz = pz[i] + root
+        sub = zbuf[y0:y1, x0:x1]
+        if clip is None:
+            upd = m & (zz > sub)
+        else:                                    # keep what crosses the band; cut faces prefer the sphere whose skin is nearest
+            m = m & (pz[i] - root < zt_) & (zz >= zb_)
+            ov = np.maximum(zz - zt_, 0); zz = np.minimum(zz, zt_); so = over[y0:y1, x0:x1]
+            upd = m & ((zz > sub) | ((zz == sub) & (ov < so)))
+            so[upd] = ov[upd]
         sub[upd] = zz[upd]; idx[y0:y1, x0:x1][upd] = i
     ok = idx >= 0
+    if not ok.any():
+        return dict(rgba=np.zeros((size, size, 4), np.uint8), emis=np.zeros((size, size), bool), z=np.full((size, size), -np.inf))
     ii = idx[ok]; yy, xx = np.nonzero(ok)
     nv = np.stack([(xs[xx] - px[ii]) / pr[ii], (xs[yy] - py[ii]) / pr[ii], (zbuf[ok] - pz[ii]) / pr[ii]], 1)
+    if clip is not None: nv /= np.linalg.norm(nv, axis=1, keepdims=True) + 1e-9
     nm = nv @ Rm                                               # back to model space
     tt, ww = T[ii], W[ii]
     wp = ww - tt * np.sum(ww * tt, 1, keepdims=True); wp /= np.linalg.norm(wp, axis=1, keepdims=True) + 1e-9
@@ -286,8 +304,9 @@ def render(model, size, scale=1.0, ss=3, yaw=0.0, pitch=0.0, roll=0.0, cam_h=Non
     fall = fall_lo + (1 - fall_lo) * smooth(0, 1, (xm - tx) / (hx - tx + 1e-6)) ** 1.3
     zimg = np.where(ok, zbuf, np.nan)
     zb = blur(np.where(ok, zbuf, zbuf[ok].min() - 2 * S), 2.2 * S)
-    ao = np.clip(1 - (zb[ok] - zbuf[ok]) / (5.0 * S), 0.35, 1)
+    ao = np.clip(1 - (zb[ok] - zbuf[ok]) / (5.0 * S), 0.35, 1) if clip is None else np.full(len(ii), float(clip_ao))
     lit = (0.13 + 0.22 * nz ** 1.5 + 0.46 * front ** 1.15) * fall * ao
+    if clip is not None: lit = lit + 0.17 * (1 - nz) ** 1.5 * ao      # the flanks of a stack are what sells the depth: keep them readable
     Hh = Lf + np.array([0, 0, 1.0]); Hh /= np.linalg.norm(Hh)
     spec = np.clip(nm @ (Rm.T @ np.array([0, 0, 1.0]) + Lf) / np.linalg.norm(Rm.T @ np.array([0, 0, 1.0]) + Lf), 0, 1) ** 30 * fall * 0.6
     g = dict(u=u, th=th, lit=lit, spec=spec, ao=ao, nm=nm, nz=nz, t=t)

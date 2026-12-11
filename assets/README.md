@@ -25,6 +25,19 @@ time; anything without art keeps its placeholder.
   those from your slices. Paint lighting as you like; the game adds no extra
   shading to real art unless `artShade` is set (0..1).
 
+## Pixel-art stacks (v5.3 preview, opt-in)
+
+`assets/stacks/px/<id>.png` are layered **pixel** stacks in the same strip
+format, at 1 art px per world px with hard alpha. They are sliced from the
+models in `tools/pixelgen` (`python3 export_stacks.py`). Open the game with
+`?px=1` to swap them in for the creatures listed in `PIXEL_STACKS`
+(`index.html`); `?tilt=0.6` sets how far each layer is lifted up the screen
+(`STACK_TILT`, 0.18 by default). Without the query string nothing changes.
+A stack marked `pixel` is baked and drawn unsmoothed; `base` puts the middle
+of the stack on the play plane so a tall stack stays centred on its hitbox.
+`node test/px-preview.mjs <tilt> <outDir> [frames] [old]` captures the real
+game with or without them.
+
 ## Templates — paint over these
 
 ```bash

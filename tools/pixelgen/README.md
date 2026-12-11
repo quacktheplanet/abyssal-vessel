@@ -14,6 +14,9 @@ pitched "rising at you" view. Needs Python 3, numpy, Pillow and ffmpeg.
 | `gif_tiers.py` | `out/style_tiers.gif`: shark and witness at four levels of detail |
 | `gif_scene.py` | `out/scene_px1.gif`: mock game scene, lamp-lit swarm, boss rising |
 | `gif_rise.py` | `out/rise_tiers.gif`: the boss rising head-first at three pixel densities |
+| `slice.py` | Cuts a model into a layered sprite stack (slices bottom to top) and composites stacks the way the game does |
+| `gif_stack.py` | `out/stack_turn.gif`: the four creatures as stacks, turning, at three layer lifts |
+| `export_stacks.py` | Writes `assets/stacks/px/<id>.png` for the game (`?px=1`) |
 | `export_atlas.py` | Writes the sprite atlases in `stress/atlas` |
 | `stress/index.html` | Browser stress test: enemy count, pixel density and passes against frame rate |
 

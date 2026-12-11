@@ -3797,7 +3797,7 @@ function drawSprite(ctx, id, e, rot) {
 //  vector draw() functions remain as the 'classic' renderer and as fallback.
 // =========================================================================
 const STACK_CAM_D = 1000;   // camera height over the play plane (world px). Lower = stronger 3D.
-const STACK_TILT = 0.18;    // slight 3/4 pitch: each px of height also shifts up this much. 0 = pure top-down.
+let STACK_TILT = 0.18;      // slight 3/4 pitch: each px of height also shifts up this much. 0 = pure top-down.
 // Detail tiers. high: every creature draws every slice. med: TALL creatures
 // (height >= STACK_TALL — the risers and bosses, where the 3D reads most)
 // keep full stacks; swarm fodder draws ONE pre-composited image from a baked
@@ -4249,6 +4249,7 @@ function bakeStack(id) {
     g = cv.getContext('2d');
   } catch (e) { return null; }
   if (!g || typeof g.drawImage !== 'function') return null;
+  if (d.pixel) g.imageSmoothingEnabled = false;
   for (let row = 0; row < rows; row++) {
     const f = row < F ? row : 0;
     for (let i = 0; i < n; i++) {
@@ -4307,7 +4308,7 @@ function getPoses(s) {
   if (s.poses !== undefined) return s.poses;
   s.poses = null;
   try {
-    const d = s.d, pbs = s.bs * 0.75, n = s.n;
+    const d = s.d, pbs = d.pixel ? s.bs : s.bs * 0.75, n = s.n;
     const tiltW = d.height * STACK_TILT;
     const P = d.r * 2 + tiltW + 2;              // pose cell, world px
     const pc = Math.ceil(P * pbs);
@@ -4318,6 +4319,7 @@ function getPoses(s) {
     cv.width = pc * A; cv.height = pc * (Fp + 1);
     const g = cv.getContext('2d');
     if (!g) return null;
+    if (d.pixel) g.imageSmoothingEnabled = false;
     const dh = n > 1 ? d.height / (n - 1) : 0;
     for (let row = 0; row <= Fp; row++) {
       const srcRow = row < Fp ? row : s.flashRow;
@@ -4348,6 +4350,32 @@ function bakeAllStacks() { for (const id in STACKS) getStack(id); }
 // Real art: set STACKS[id].src = 'assets/stacks/<id>.png' (see assets/README).
 // Loads async; until it arrives (or if it fails) the painted placeholder is
 // used. On load the type's cache is dropped so the next draw re-bakes from art.
+// PIXEL-ART PREVIEW (v5.3, opt-in): layered pixel stacks sliced from the models
+// in tools/pixelgen (export_stacks.py). Open the game with ?px=1 to swap them in
+// for the creatures that have one; ?tilt=0.55 sets how far each layer is lifted
+// (STACK_TILT). Nothing changes without the query string. `pixel` keeps the
+// slices unsmoothed; `base` puts the middle of the stack on the play plane so a
+// taller stack and a stronger tilt stay centred on the hitbox.
+const PIXEL_STACKS = {
+  vessel:      { src: 'assets/stacks/px/vessel.png',      r: 32, slices: 20, height: 28.7 },
+  small_eye:   { src: 'assets/stacks/px/small_eye.png',   r: 14, slices: 10, height: 11.4 },
+  eye_cluster: { src: 'assets/stacks/px/eye_cluster.png', r: 21, slices: 14, height: 17.9 },
+  anglerfish:  { src: 'assets/stacks/px/anglerfish.png',  r: 35, slices: 13, height: 18.5, fps: 8 }, // armoured shark standing in
+  leviathan:   { src: 'assets/stacks/px/leviathan.png',   r: 72, slices: 26, height: 40, fps: 7 },
+};
+(function pixelPreview() {
+  if (typeof location === 'undefined' || !location.search) return;
+  let q; try { q = new URLSearchParams(location.search); } catch (e) { return; }
+  const t = parseFloat(q.get('tilt'));
+  if (t >= 0 && t <= 1.2) STACK_TILT = t;
+  if (q.get('px') !== '1') return;
+  for (const id in PIXEL_STACKS) {
+    if (!STACKS[id]) continue;
+    const o = PIXEL_STACKS[id];
+    Object.assign(STACKS[id], o, { pixel: true, bakeScale: 1, base: o.height / 2, artShade: 0 });
+    if (STACKS[id].glow) STACKS[id].glow = Object.assign({}, STACKS[id].glow, { a: 0 });
+  }
+})();
 function loadStackArt() {
   if (typeof Image === 'undefined') return;
   for (const id in STACKS) {
@@ -4396,6 +4424,7 @@ function drawStackAt(s, x, y, z, ang, row, alpha, tier) {
   const rx = x - G.cam.x, ry = y - G.cam.y;
   const rc = rawCtx;
   rc.globalAlpha = alpha > 1 ? 1 : alpha;
+  if (d.pixel && rc.imageSmoothingEnabled) { rc.imageSmoothingEnabled = false; _stackCrisp = true; }
   tier = tier || stackTier();
   if (tier === 'med') tier = d.height >= STACK_TALL ? 'high' : 'low';
   if (tier === 'low' && row !== s.deepRow) {
@@ -4405,7 +4434,7 @@ function drawStackAt(s, x, y, z, ang, row, alpha, tier) {
       const a = ((Math.round(ang / TAU * ps.A) % ps.A) + ps.A) % ps.A;
       const pr = row === s.flashRow ? ps.Fp : (row < ps.Fp ? row : 0);
       const sc = k * DPR;
-      rc.setTransform(sc, 0, 0, sc, (cx + rx * k) * DPR, (cy + ry * k + z * STACK_TILT) * DPR);
+      rc.setTransform(sc, 0, 0, sc, (cx + rx * k) * DPR, (cy + ry * k + (z + (d.base || 0)) * STACK_TILT) * DPR);
       rc.drawImage(ps.cv, a * ps.pc, pr * ps.pc, ps.pc, ps.pc, -ps.P / 2, -ps.P / 2 - ps.tiltW / 2, ps.P, ps.P);
       return;
     }
@@ -4420,7 +4449,7 @@ function drawStackAt(s, x, y, z, ang, row, alpha, tier) {
     const i = m === n ? j : Math.round(j * (n - 1) / (m - 1));
     const b = box[i];
     if (!b[2]) continue;
-    const h = i * dh - z;
+    const h = i * dh - z - (d.base || 0);
     const k = STACK_CAM_D / (STACK_CAM_D - h);
     const px = cx + rx * k, py = cy + ry * k - h * STACK_TILT;
     const sc = k * DPR;
@@ -4429,8 +4458,10 @@ function drawStackAt(s, x, y, z, ang, row, alpha, tier) {
   }
 }
 // Restore the world-camera transform used by the rest of render().
+let _stackCrisp = false;
 function stackEnd() {
   rawCtx.globalAlpha = 1;
+  if (_stackCrisp) { rawCtx.imageSmoothingEnabled = true; _stackCrisp = false; }
   rawCtx.setTransform(DPR, 0, 0, DPR, DPR * (W / 2 - G.cam.x + (G._shx || 0)), DPR * (H / 2 - G.cam.y + (G._shy || 0)));
 }
 function stackAngle(d, e) {
