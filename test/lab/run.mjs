@@ -7,7 +7,8 @@
 //             'forced'  — jump to depth `startT` with a fixed `loadout`, no level-ups
 //   stage     stage index (forced runs never auto-clear)
 //   seed      Math.random seed (reproducible)
-//   dur       seconds to play (organic: until clear/death if omitted)
+//   dur       seconds to play (organic: until clear/death if omitted; a clear is the
+//             whole round trip: floor, boss, Trench Heart, ascent, breach)
 //   startT    forced: game time (= depth) to start at
 //   pilot     'kite' | 'still' | 'circle'
 //   plan      organic: { start, pair:[a,b], passives:[...], artifacts:[...] }
@@ -54,7 +55,7 @@ export function runScenario(script, scn) {
     G.chestT = -1e9;
   }
   const t0 = G.t, W = VIEW.width, H = VIEW.height;
-  const dur = scn.dur || (forced ? 75 : origClear + 5);
+  const dur = scn.dur || (forced ? 75 : origClear + 300); // room for the boss fight and the ascent
   const winLen = scn.win || 30;
   const warm = forced ? Math.min(15, dur / 4) : 0;
 
@@ -126,6 +127,7 @@ export function runScenario(script, scn) {
     id: scn.id, mode: scn.mode, startT: t0, stage: scn.stage || 0,
     died: G.state === 'over', cleared: G.state === 'cleared',
     survived: r1(G.t - t0), endT: r1(G.t), level: p.level, lvls,
+    phase: G.phase, floorAt: r1(G.floorAt), bossDownAt: r1(G.bossDownAt), ascentAt: r1(G.ascentAt),
     evoAt: r1(evoAt), weapons: p.weapons.map(x => x.id + ':' + x.lvl), passives: p.passives, artifacts: p.artifacts.map(a => a.id),
     kills: all.kills, unseenPct: all.kills ? Math.round(100 * all.unseen / all.kills) : 0,
     lifeMed: r1(median(all.life)), visAvg: r1(all.vis / Math.max(1, all.frames)), visMin: all.visMin === 1e9 ? 0 : all.visMin,

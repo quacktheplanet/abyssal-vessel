@@ -51,6 +51,7 @@ export function steer(av, pilot = 'kite') {
   let tgt = null, best = 1e9;
   for (const c of G.chests) { const d = Math.hypot(c.x - p.x, c.y - p.y) * 0.5; if (d < best) { best = d; tgt = c; } }
   for (const k of G.pickups) {
+    if (k.type === 'relic') { best = -1; tgt = k; break; } // the Trench Heart: go and get it, wherever it fell
     if (k.type === 'hp' && p.hp > p.maxHp * 0.7) continue;
     const d = Math.hypot(k.x - p.x, k.y - p.y) * (k.type === 'hp' ? 0.4 : 1);
     if (d < best && d < 420) { best = d; tgt = k; }

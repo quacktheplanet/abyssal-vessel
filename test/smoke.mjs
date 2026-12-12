@@ -165,6 +165,70 @@ ok(env.state === 'cleared', "survived clear time -> 'cleared'");
 ok(SAVE.unlocked >= 1, 'clearing stage I unlocked stage II');
 ok((SAVE.best['first_descent'] || 0) > 0, 'per-stage best recorded for stage I');
 
+// --- The round trip: floor, boss, Trench Heart, ascent, breach -------------
+{
+  const av = env.av;
+  G.stageIdx = 0; av.OPTIONS.surfaceIntro = false; av.startGame(); env.frame();
+  const st = av.activeStage(), p = G.player;
+  const safe = () => { p.hp = p.maxHp = 1e9; };
+  ok(G.phase === 'descent' && av.depthNow() < 50, `run starts in the descent near 0 m (${av.depthNow()} m)`);
+  G.t = 250; ok(Math.abs(av.depthNow() - Math.round(1000 * st.floor / 6750)) <= 1, `twilight zone ends near 1,000 m scaled to the stage (${av.depthNow()} m)`);
+  G.t = st.clearTime - 0.05; safe(); env.frame(100); env.frame(100);
+  ok(G.phase === 'boss' && env.state === 'play', 'reaching the floor starts the boss fight instead of ending the stage');
+  ok(av.depthNow() === st.floor, `depth holds at the floor (${av.depthNow()} m)`);
+  const boss = G.stageBoss;
+  ok(boss && boss.stageBoss && boss.hp > 2000 && G.enemies.includes(boss), `stage boss is in the field (${boss && Math.round(boss.hp)} hp)`);
+  for (let i = 0; i < 300; i++) { safe(); env.frame(100); }
+  ok(G.phase === 'boss' && av.depthNow() === st.floor, 'the floor holds until the boss is dead');
+  ok(G.enemies.includes(G.stageBoss), 'the boss is never leashed away');
+  const b2 = G.stageBoss; b2.submerged = false; b2.z = 0; b2.x = p.x + 400; b2.y = p.y;
+  av.killEnemy(b2); env.frame(16);
+  const heart = G.pickups.find(k => k.type === 'relic');
+  ok(G.phase === 'relic' && !!heart, 'killing the boss drops the Trench Heart');
+  for (let i = 0; i < 700; i++) { safe(); env.frame(100); if (G.state === 'levelup') { const c = env.getEl('upgrade-cards').children; if (c.length) c[0]._fire('click'); env.frame(); } }
+  ok(G.phase === 'relic' && G.pickups.some(k => k.type === 'relic') && env.state === 'play', 'the Heart waits (no expiry, not pushed out by other pickups)');
+  const h2 = G.pickups.find(k => k.type === 'relic'); h2.x = p.x + 4; h2.y = p.y; safe(); env.frame(16); env.frame(16);
+  ok(G.phase === 'ascent', 'taking the Heart starts the ascent');
+  const d0 = av.depthNow(); for (let i = 0; i < 100; i++) { safe(); env.frame(100); if (G.state === 'levelup') { const c = env.getEl('upgrade-cards').children; if (c.length) c[0]._fire('click'); env.frame(); } }
+  const d1 = av.depthNow();
+  ok(d1 < d0 && d1 > 0 && env.state === 'play', `depth falls on the way up (${d0} m -> ${d1} m)`);
+  ok(av.diffT() === st.clearTime, 'creatures on the way up are scaled as at the floor');
+  let guard = 0; while (G.phase === 'ascent' && guard++ < 2000) { safe(); env.frame(100); if (G.state === 'levelup') { const c = env.getEl('upgrade-cards').children; if (c.length) c[0]._fire('click'); env.frame(); } }
+  ok(G.phase === 'breach' && G.enemies.length === 0 && av.depthNow() === 0, 'the ascent ends at the surface with nothing following');
+  guard = 0; while (env.state === 'play' && guard++ < 200) env.frame(100);
+  ok(env.state === 'cleared', 'the stage clears only once the vessel has breached');
+  ok(SAVE.best[st.id] === st.floor, `best depth for the stage is its floor (${SAVE.best[st.id]} m)`);
+  G.stageIdx = STAGES.length - 1; av.startGame(); env.frame(); G.t = 2000; G.player.hp = G.player.maxHp = 1e9; env.frame(100);
+  ok(G.phase === 'descent' && env.state === 'play', 'the endless stage has no floor');
+}
+
+// --- An evolution and its re-taken base weapon keep separate units ----------
+{
+  const av = env.av;
+  G.stageIdx = 0; av.startGame(); env.frame(); G.t = 30;
+  const p = G.player; p.hp = p.maxHp = 1e9; p.xpToNext = 1e15;
+  p.weapons = [{ id: 'swarm_fleet', lvl: 1, cd: 0 }, { id: 'drone_gun', lvl: 1, cd: 0 }, { id: 'halo_array', lvl: 1, cd: 0 }, { id: 'orbital_ring', lvl: 1, cd: 0 }];
+  const count = (list, owner) => list.filter(x => x.owner === owner).length;
+  let stable = true;
+  for (let i = 0; i < 80; i++) { env.frame(50); if (i > 20 && (count(G.drones, 'swarm_fleet') !== 5 || count(G.drones, 'drone_gun') !== 1 || count(G.orbiters, 'halo_array') !== 10 || count(G.orbiters, 'orbital_ring') !== 3)) stable = false; }
+  ok(stable, 'Drone Fleet (5) + Sentry Drone (1) and Halo Array (10) + Orbital Ring (3) hold their own counts every frame');
+  p.weapons.find(w => w.id === 'drone_gun').lvl = 2; p.weapons.find(w => w.id === 'orbital_ring').lvl = 4;
+  for (let i = 0; i < 40; i++) env.frame(50);
+  ok(count(G.drones, 'swarm_fleet') === 5 && count(G.drones, 'drone_gun') === 2, 'levelling the Sentry Drone to 2 adds a sentry and leaves the fleet alone');
+  ok(count(G.orbiters, 'halo_array') === 10 && count(G.orbiters, 'orbital_ring') === 6, 'levelling the Orbital Ring leaves the Halo alone');
+  const far = G.drones.filter(d => d.owner === 'swarm_fleet').every(d => Math.hypot(d.x - p.x, d.y - p.y) > 60);
+  const near = G.drones.filter(d => d.owner === 'drone_gun').every(d => Math.hypot(d.x - p.x, d.y - p.y) < 62);
+  ok(far && near, 'fleet fighters and sentry pods fly separate rings');
+  // the same evolution is never offered twice
+  p.weapons = [{ id: 'swarm_fleet', lvl: 1, cd: 0 }, { id: 'drone_gun', lvl: 4, cd: 0 }, { id: 'torpedo_array', lvl: av.WEAPONS.torpedo_array.maxLevel, cd: 0 }];
+  ok(av.getEvolution() === null && !av.buildUpgradePool().some(c => c.kind === 'evolution'), 'an evolution already aboard is never offered again');
+  p.weapons = p.weapons.filter(w => w.id !== 'swarm_fleet');
+  ok(av.getEvolution() && av.getEvolution().to === 'swarm_fleet', 'without it, the same pair offers it');
+  const evo = av.buildUpgradePool().find(c => c.kind === 'evolution'); p.weapons.push({ id: 'orbital_ring', lvl: 1, cd: 0 }); for (let i = 0; i < 20; i++) env.frame(50);
+  evo.apply(); env.frame(16);
+  ok(count(G.drones, 'drone_gun') === 0 && count(G.orbiters, 'orbital_ring') === 3, 'evolving removes only the consumed weapon\'s units');
+}
+
 // --- Player can die -> game over (fresh run) ------------------------------
 G.stageIdx = 0;
 env.av.startGame();

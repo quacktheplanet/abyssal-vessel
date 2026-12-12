@@ -458,7 +458,7 @@
   <div class="corners"></div>
   <div class="corners-2"></div>
   <div class="title">ABYSSAL<br>VESSEL</div>
-  <div class="subtitle">DESCENT PROTOCOL · MK VII · v5.3</div>
+  <div class="subtitle">DESCENT PROTOCOL · MK VII · v5.4</div>
   <div class="flavor">
     The trench answers when called.<br>
     Every expedition before this one is silent.<br>
@@ -537,7 +537,7 @@
       <div class="val" id="sc-depth">0M</div>
     </div>
     <div class="stat-item">
-      <div class="label">TIME SURVIVED</div>
+      <div class="label">DIVE TIME</div>
       <div class="val" id="sc-time">0:00</div>
     </div>
     <div class="stat-item">
@@ -603,7 +603,7 @@
 // tear down the previous instance: cancel its animation loop, clear any
 // leftover error banner, and reset shared state — then start fresh.
 (function freshStart() {
-  try { console.log('ABYSSAL VESSEL v5.3'); } catch (e) {}
+  try { console.log('ABYSSAL VESSEL v5.4'); } catch (e) {}
   // Cancel the previous instance's RAF loop, if any.
   if (window.__avRaf) {
     try { cancelAnimationFrame(window.__avRaf); } catch (e) {}
@@ -777,6 +777,24 @@ const SCHOOLS = {
   refraction: { name: 'Refraction',  color: '#cfeaff' },
   drowning:   { name: 'The Drowning',color: '#6a46c0' },
 };
+
+// Ring shards and drones persist between shots, so each one carries the id of
+// the weapon that made it (`owner`). A weapon only ever counts, updates and
+// trims its own units: an evolution and a re-taken base weapon (Drone Fleet +
+// Sentry Drone, Halo Array + Orbital Ring) run side by side without touching
+// each other's set.
+function ownedBy(list, owner) { return list.filter(x => x.owner === owner); }
+function trimOwned(list, owner, count) {
+  let n = 0;
+  for (const x of list) if (x.owner === owner) n++;
+  for (let i = list.length - 1; i >= 0 && n > count; i--) if (list[i].owner === owner) { list.splice(i, 1); n--; }
+}
+// Drop units whose weapon the player no longer has (their weapon was fused away).
+function pruneDeployables() {
+  const has = (id) => !id || G.player.weapons.some(w => w.id === id);
+  G.orbiters = G.orbiters.filter(o => has(o.owner));
+  G.drones = G.drones.filter(d => has(d.owner));
+}
 
 const WEAPONS = {
   sonar_pulse: {
@@ -1166,15 +1184,16 @@ const WEAPONS = {
       // reconcile: keep exactly `count` orbiters. Positions are derived from each
       // orbiter's index + a shared rotation phase in updateDeployables, so they
       // are ALWAYS perfectly equidistant no matter how the count changes.
-      let mine = G.orbiters;
+      const mine = ownedBy(G.orbiters, 'orbital_ring');
       for (const o of mine) {
         o.dmg = dmg;
         o.radius = s.radius * p.bonus.projSize;
         o.speed = s.speed;
         o.size = 8 * p.bonus.projSize;
       }
-      while (mine.length < count) {
-        mine.push({
+      for (let n = mine.length; n < count; n++) {
+        G.orbiters.push({
+          owner: 'orbital_ring',
           radius: s.radius * p.bonus.projSize,
           speed: s.speed,
           dmg: dmg,
@@ -1182,7 +1201,7 @@ const WEAPONS = {
           hitCD: {},
         });
       }
-      while (mine.length > count) mine.pop();
+      trimOwned(G.orbiters, 'orbital_ring', count);
     }
   },
 
@@ -1210,19 +1229,20 @@ const WEAPONS = {
       const s = this.levels[w.lvl - 1];
       const count = s.count + p.bonus.droneCount;
       const dmg = s.dmg * p.stats.damage * schoolMult(p, 'drone');
-      let mine = G.drones;
+      const mine = ownedBy(G.drones, 'drone_gun');
       for (const d of mine) {
         d.dmg = dmg; d.range = s.range; d.fireRate = s.fireRate; d.projSpeed = s.projSpeed * p.bonus.projSpeed;
       }
-      while (mine.length < count) {
-        const a = (mine.length / Math.max(1, count)) * Math.PI * 2;
-        mine.push({
+      for (let n = mine.length; n < count; n++) {
+        const a = (n / Math.max(1, count)) * Math.PI * 2;
+        G.drones.push({
+          owner: 'drone_gun',
           x: p.x + Math.cos(a) * 50, y: p.y + Math.sin(a) * 50,
           offAng: a, dmg, range: s.range, fireRate: s.fireRate,
           fireT: rand(0, s.fireRate), projSpeed: s.projSpeed * p.bonus.projSpeed,
         });
       }
-      while (mine.length > count) mine.pop();
+      trimOwned(G.drones, 'drone_gun', count);
     }
   },
 
@@ -1303,20 +1323,23 @@ const WEAPONS = {
     name: 'Ink Plume',
     school: 'ink',
     icon: '≋',
-    desc: 'Vents a cloud of stinging ink that corrodes and bogs down anything inside.',
-    baseCD: 2.6,
+    desc: 'Vents a slow, lingering plume of stinging ink that corrodes and bogs down anything inside.',
+    // Starts as ONE plume that hangs in the water until the next is vented
+    // (dur = the cooldown), then grows, then multiplies: levels 3 and 4 vent
+    // faster (cdMult), so two and then three plumes are out at once.
+    baseCD: 7.5,
     maxLevel: 4,
     levels: [
-      { dmg: 5, radius: 95, dur: 3.5, tickRate: 0.40, slow: 0.60 },
-      { dmg: 7, radius: 110, dur: 4.0, tickRate: 0.38, slow: 0.55 },
-      { dmg: 9, radius: 128, dur: 4.5, tickRate: 0.35, slow: 0.50 },
-      { dmg: 12, radius: 148, dur: 5.0, tickRate: 0.32, slow: 0.45 },
+      { dmg: 6, radius: 82, dur: 7.5, tickRate: 0.40, slow: 0.60 },
+      { dmg: 9, radius: 100, dur: 8.5, tickRate: 0.38, slow: 0.55 },
+      { dmg: 9, radius: 112, dur: 9.0, tickRate: 0.35, slow: 0.50, cdMult: 0.55 },
+      { dmg: 12, radius: 128, dur: 9.5, tickRate: 0.32, slow: 0.45, cdMult: 0.37 },
     ],
     levelDesc: lvl => [
-      `Cloud: ${lvl.dmg}/tick, slows enemies inside.`,
-      `Larger, longer cloud.`,
-      `Wider cloud, stronger slow.`,
-      `Enveloping plume.`,
+      `One lingering plume: ${lvl.dmg}/tick, slows enemies inside.`,
+      `A larger plume that hangs longer.`,
+      `A second plume.`,
+      `Three wide plumes.`,
     ],
     fire(w, p) {
       const s = this.levels[w.lvl - 1];
@@ -1544,13 +1567,13 @@ const WEAPONS = {
       const s = this.levels[0];
       const dmg = s.dmg * p.stats.damage * schoolMult(p, 'orbital');
       const count = s.count + p.bonus.orbCount;
-      let mine = G.orbiters;
+      const mine = ownedBy(G.orbiters, 'halo_array');
       for (const o of mine) { o.dmg = dmg; o.radius = (o._inner ? s.radius * 0.6 : s.radius) * p.bonus.projSize; o.speed = s.speed; o.size = 9 * p.bonus.projSize; }
-      while (mine.length < count) {
-        const inner = mine.length % 2 === 1;
-        mine.push({ radius: (inner ? s.radius * 0.6 : s.radius) * p.bonus.projSize, speed: s.speed, dmg, size: 9 * p.bonus.projSize, hitCD: {}, _inner: inner });
+      for (let n = mine.length; n < count; n++) {
+        const inner = n % 2 === 1;
+        G.orbiters.push({ owner: 'halo_array', radius: (inner ? s.radius * 0.6 : s.radius) * p.bonus.projSize, speed: s.speed, dmg, size: 9 * p.bonus.projSize, hitCD: {}, _inner: inner });
       }
-      while (mine.length > count) mine.pop();
+      trimOwned(G.orbiters, 'halo_array', count);
     }
   },
 
@@ -1569,13 +1592,13 @@ const WEAPONS = {
       const s = this.levels[0];
       const dmg = s.dmg * p.stats.damage * schoolMult(p, 'drone');
       const count = s.count + p.bonus.droneCount;
-      let mine = G.drones;
+      const mine = ownedBy(G.drones, 'swarm_fleet');
       for (const d of mine) { d.dmg = dmg; d.range = s.range; d.fireRate = s.fireRate; d.projSpeed = s.projSpeed * p.bonus.projSpeed; }
-      while (mine.length < count) {
-        const a = (mine.length / Math.max(1, count)) * Math.PI * 2;
-        mine.push({ x: p.x + Math.cos(a) * 56, y: p.y + Math.sin(a) * 56, offAng: a, dmg, range: s.range, fireRate: s.fireRate, fireT: rand(0, s.fireRate), projSpeed: s.projSpeed * p.bonus.projSpeed });
+      for (let n = mine.length; n < count; n++) {
+        const a = (n / Math.max(1, count)) * Math.PI * 2;
+        G.drones.push({ owner: 'swarm_fleet', x: p.x + Math.cos(a) * 74, y: p.y + Math.sin(a) * 74, offAng: a, face: a, dmg, range: s.range, fireRate: s.fireRate, fireT: rand(0, s.fireRate), projSpeed: s.projSpeed * p.bonus.projSpeed });
       }
-      while (mine.length > count) mine.pop();
+      trimOwned(G.drones, 'swarm_fleet', count);
     }
   },
 
@@ -1600,7 +1623,7 @@ const WEAPONS = {
         G.mines.push({
           x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r,
           dmg, blastR: s.radius * p.stats.area * p.bonus.projSize,
-          trigger: s.trigger, armT: 0.3, age: 0, life: 16,
+          trigger: s.trigger, armT: 0.3, age: 0, life: 16, evolved: true,
         });
       }
     }
@@ -2293,7 +2316,8 @@ function pushPickup(pk) {
         if (old.type === 'xp') { old.value += pk.value; return; }
       }
     }
-    G.pickups.shift();
+    const i = G.pickups.findIndex(k => k.type !== 'relic'); // never push the Trench Heart out
+    if (i >= 0) G.pickups.splice(i, 1);
   }
   G.pickups.push(pk);
 }
@@ -2405,11 +2429,12 @@ function killEnemy(e) {
     pushPickup({
       type: 'hp', x: e.x, y: e.y,
       vx: rand(-20, 20), vy: rand(-20, 20),
-      value: e.boss ? 30 : 10, life: 45, age: 0, radius: 6,
+      value: e.boss ? 30 : 10, life: e.boss ? 45 : TUNE.hpLife, age: 0, radius: 6,
     });
   }
   spawnHitParticles(e.x, e.y, e.color, 14);
   if (e.boss) shake(8);
+  if (e.stageBoss) stageBossDown(e);
   if (ENEMIES[e.type].onDeath) ENEMIES[e.type].onDeath(e);
   // hatch (drone hive)
   if (e._hatched) {
@@ -2511,8 +2536,9 @@ const ZONES = [
 //  theming, advanced by elapsed time). A *stage* is a whole run: it reuses the
 //  shared zone progression but layers on a difficulty envelope and a win
 //  condition. Stage N starts harder than N-1 (higher base difficulty, faster
-//  scaling, more spawn pressure). Survive `clearTime` to clear a stage and
-//  unlock the next; the final stage is endless.
+//  scaling, more spawn pressure). Reach the floor, kill what guards it, take
+//  the Trench Heart and get back to the surface to clear a stage and unlock
+//  the next; the final stage has no floor and is endless.
 //
 //  TO ADD A STAGE: append an entry here. Everything (selector UI, unlock
 //  chain, per-stage best, scaling) is driven from this table — nothing else
@@ -2520,7 +2546,12 @@ const ZONES = [
 //    difficulty : master multiplier on enemy HP (and, softened, on damage).
 //    spawnMult  : multiplier on how fast enemies arrive.
 //    hpRamp/dmgRamp : per-second scaling added on top of the per-zone step.
-//    clearTime  : seconds to survive to clear (ignored if endless).
+//    clearTime  : seconds of descent before the vessel reaches the sea floor
+//                 (ignored if endless). The stage is cleared by what happens
+//                 next: see THE FLOOR AND THE WAY BACK below.
+//    floor      : depth of that sea floor in metres (the HUD depth is scaled
+//                 so the descent ends exactly there).
+//    boss       : { type, name, hp } the creature that guards the floor.
 //    zones      : zone progression to use (defaults to the shared ZONES).
 // =========================================================================
 const STAGES = [
@@ -2529,13 +2560,15 @@ const STAGES = [
     flavor: 'The shelf gives way to open dark. Standard hull rating. Begin where every log ends.',
     difficulty: 1.0, spawnMult: 1.0, hpRamp: 0.0042, dmgRamp: 0.0014,
     clearTime: 600, endless: false,
-    clearFlavor: 'Ten minutes in the black, and the hull held. The trench noticed.',
+    floor: 6000, boss: { type: 'leviathan', name: 'THE LEVIATHAN' },
+    clearFlavor: 'You touched the floor, took its heart, and came back up. The trench noticed.',
   },
   {
     id: 'cold_below', numeral: 'II', name: 'The Cold Below',
     flavor: 'Colder, faster, hungrier. Whatever lives here learned from the last vessel.',
     difficulty: 1.2, spawnMult: 1.08, hpRamp: 0.0050, dmgRamp: 0.0016,
     clearTime: 600, endless: false,
+    floor: 8200, boss: { type: 'leviathan', name: 'THE COLD LEVIATHAN', hp: 1.15 },
     clearFlavor: 'The cold could not fold you. Something deeper is listening now.',
   },
   {
@@ -2543,6 +2576,7 @@ const STAGES = [
     flavor: 'Drowned architecture and the things that nest in it. The pressure alone should kill you.',
     difficulty: 1.38, spawnMult: 1.12, hpRamp: 0.0052, dmgRamp: 0.0017,
     clearTime: 600, endless: false,
+    floor: 10900, boss: { type: 'leviathan', name: 'THE RUIN-KEEPER', hp: 1.3 },
     clearFlavor: 'You read the ruins and lived. There is only one descent left.',
   },
   {
@@ -2560,6 +2594,155 @@ function activeStage() {
 }
 
 // =========================================================================
+//  THE FLOOR AND THE WAY BACK (v5.4)
+//
+//  A stage is a round trip. G.phase:
+//    'descent' : the run as it always was, until G.t reaches clearTime.
+//    'boss'    : the vessel is on the sea floor; the stage boss rises.
+//    'relic'   : the boss is dead and has dropped the Trench Heart.
+//    'ascent'  : the Heart is aboard; the vessel climbs back through every
+//                zone in reverse (ASCENT_TIME seconds).
+//    'breach'  : the surface comes down to meet the vessel; then stageClear().
+//  Endless stages never leave 'descent'.
+//
+//  Two clocks keep the rest of the game simple:
+//    zoneT() : "how deep are we", in descent seconds. Drives the zone, its
+//              creature pool, the water colour and the depth readout. It
+//              stops at the floor and runs backwards on the way up.
+//    diffT() : how hard the creatures hit (HP / damage / swarm size). It
+//              stops at the floor and never runs backwards: what follows
+//              the vessel up is as strong as what it met at the bottom.
+// =========================================================================
+const ASCENT_TIME = 55;     // s from the floor to the surface
+const BREACH_RISE = 2.8;    // s for the surface to come down over the vessel
+const BREACH_FLOAT = 1.9;   // s bobbing beside the ship before the clear screen
+const RELIC_NAME = 'TRENCH HEART';
+function floorT() { const st = activeStage(); return st.endless ? Infinity : st.clearTime; }
+function diffT() { return Math.min(G.t, floorT()); }
+function ascentU() { return G.phase === 'breach' ? 1 : G.phase === 'ascent' ? Math.min(1, (G.ascT || 0) / ASCENT_TIME) : 0; }
+function zoneT() {
+  const f = floorT();
+  if (G.phase === 'ascent' || G.phase === 'breach') return f * (1 - ascentU());
+  return Math.min(G.t, f);
+}
+// Depth in metres. Zone borders sit on the real ocean's bands (shelf 200 m,
+// twilight 1,000 m, abyssal plain 6,000 m, hadal trenches below that), then
+// the whole curve is scaled so each stage's descent ends on its own floor.
+// The endless stage is scaled to pass the deepest charted point (10,900 m)
+// at ten minutes and keeps going.
+const DEPTH_BANDS = [200, 1000, 6000, 9000];
+function depthCurve(t) {
+  const zones = activeStage().zones || ZONES;
+  let t0 = 0, d0 = 0;
+  for (let i = 0; i < zones.length && i < DEPTH_BANDS.length; i++) {
+    const t1 = zones[i].maxT, d1 = DEPTH_BANDS[i];
+    if (!(t1 < Infinity)) break;
+    if (t < t1) return d0 + (d1 - d0) * (t - t0) / (t1 - t0);
+    t0 = t1; d0 = d1;
+  }
+  return d0 + (t - t0) * 5;
+}
+function depthScale(st = activeStage()) {
+  const base = st.endless || !st.floor ? 600 : st.clearTime;
+  return (st.floor || 10900) / depthCurve(base);
+}
+function depthAt(t) { return Math.round(depthCurve(t) * depthScale()); }
+function depthNow() { return depthAt(zoneT()); }
+
+function setBanner(text, sub, dur = 3.2) { G.banner = { text, sub: sub || '', t: 0, dur }; }
+
+function beginFloor() {
+  const st = activeStage(), b = st.boss || { type: 'leviathan', name: 'THE LEVIATHAN' };
+  G.phase = 'boss'; G.phaseT = 0; G.floorAt = G.t;
+  if (G.enemies.length >= CAPS.enemies) G.enemies.pop(); // the boss always gets a slot
+  const sp = riseSpot(0.5, 0.75);
+  const e = spawnEnemyAt(b.type, sp.x, sp.y);
+  if (e) {
+    e.boss = true; e.stageBoss = true; e.bossName = b.name;
+    e.hp *= TUNE.bossHp * (b.hp || 1); e.maxHp = e.hp;
+    e.xp *= 6;
+    if (ENEMIES[b.type].rise) beginRise(e, true);
+  }
+  G.stageBoss = e;
+  setBanner('THE SEA FLOOR', depthNow().toLocaleString('en-US') + ' M · ' + b.name + ' WAKES', 4);
+  shake(6);
+}
+// Called from killEnemy. The Heart never expires and is never dropped by the pickup cap.
+function stageBossDown(e) {
+  if (G.phase !== 'boss') return;
+  G.phase = 'relic'; G.phaseT = 0; G.bossDownAt = G.t; G.stageBoss = null;
+  pushPickup({ type: 'relic', x: e.x, y: e.y, vx: 0, vy: 0, value: 0, life: Infinity, age: 0, radius: 12 });
+  setBanner('RECOVER THE ' + RELIC_NAME, 'then surface', 4);
+  shake(10);
+}
+function beginAscent() {
+  if (G.phase === 'ascent' || G.phase === 'breach') return;
+  const p = G.player;
+  G.phase = 'ascent'; G.phaseT = 0; G.ascT = 0; G.ascentAt = G.t;
+  p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.25); // the Heart patches the hull a little
+  p.invuln = Math.max(p.invuln, 1.2);
+  setBanner('ASCEND', 'blow ballast · ' + depthNow().toLocaleString('en-US') + ' M to the surface', 3.6);
+  pushEffect({ type: 'sonar', x: p.x, y: p.y, r: 0, maxR: 260, dmg: 0, knock: 220, hit: new Set(), life: 0.6, age: 0, color: '#ff5bdf' });
+}
+function beginBreach() {
+  const p = G.player;
+  G.phase = 'breach'; G.phaseT = 0; G.breachT = 0;
+  // nothing follows the vessel into the light
+  G.enemies = []; G.enemyProjectiles = []; G.stageBoss = null;
+  G.pickups = []; G.chests = []; G.projectiles = []; G.effects = []; G.mines = []; G.spires = []; G.voids = [];
+  p.invuln = 99;
+  G.surfX = p.x; G.surfY = p.y; // the support ship is waiting where the vessel comes up
+  G._breached = false;
+}
+function updateStagePhase(dt) {
+  const st = activeStage();
+  G.maxDepth = Math.max(G.maxDepth || 0, depthNow());
+  if (G.banner) { G.banner.t += dt; if (G.banner.t > G.banner.dur) G.banner = null; }
+  if (st.endless) return;
+  G.phaseT = (G.phaseT || 0) + dt;
+  const p = G.player;
+  if (G.phase === 'descent') {
+    if (G.t >= st.clearTime) beginFloor();
+  } else if (G.phase === 'boss') {
+    const b = G.stageBoss;
+    if (!b || G.enemies.indexOf(b) < 0) { // lost some other way than a kill: count it
+      if (!b || !b.dying) stageBossDown(b || { x: p.x + 120, y: p.y });
+    } else if (!b.dying && !b.submerged && Math.hypot(b.x - p.x, b.y - p.y) > Math.max(900, Math.hypot(W, H) * 0.78)) {
+      // it does not get left behind: it dives and comes up near the vessel again
+      const sp = riseSpot(0.5, 0.75); b.x = sp.x; b.y = sp.y;
+      if (ENEMIES[b.type].rise) beginRise(b, true);
+    }
+  } else if (G.phase === 'relic') {
+    if (!G.pickups.some(k => k.type === 'relic'))
+      pushPickup({ type: 'relic', x: p.x + 90, y: p.y - 60, vx: 0, vy: 0, value: 0, life: Infinity, age: 0, radius: 12 });
+  } else if (G.phase === 'ascent') {
+    G.ascT += dt;
+    if (G.ascT >= ASCENT_TIME) beginBreach();
+  } else if (G.phase === 'breach') {
+    G.breachT += dt;
+    p.vx *= 0.9; p.vy *= 0.9;
+    if (!G._breached && G.breachT >= BREACH_RISE) { // the moment the hull breaks the surface
+      G._breached = true;
+      for (let i = 0; i < 30 && G.particles.length < CAPS.particles * 0.8; i++) {
+        const a = rand(0, Math.PI * 2), r = rand(8, 26), sp = rand(30, 90);
+        pushParticle({ x: p.x + Math.cos(a) * r, y: p.y + Math.sin(a) * r, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp,
+          life: rand(0.6, 1.3), age: 0, color: 'rgba(235,250,255,0.85)', size: rand(1, 2.8), ambient: true });
+      }
+    }
+    if (G.breachT >= BREACH_RISE + BREACH_FLOAT) stageClear();
+  }
+}
+// Whether the stage's regular spawning runs, and how hard, in each phase.
+function phaseSpawnMul() {
+  switch (G.phase) {
+    case 'boss': case 'relic': return TUNE.floorSpawn;
+    case 'ascent': return TUNE.ascentSpawn;
+    case 'breach': return 0;
+    default: return 1;
+  }
+}
+
+// =========================================================================
 //  PERSISTENCE — guarded localStorage.
 //
 //  Unlock progress, per-stage bests and options survive reloads when real
@@ -2569,7 +2752,7 @@ function activeStage() {
 //  persistence. Never let storage throw into the game.
 // =========================================================================
 const SAVE_KEY = 'abyssal_vessel_save_v1';
-const SAVE = { unlocked: 0, best: {}, options: {} };
+const SAVE = { unlocked: 0, best: {}, options: {}, depthV: 2 };
 function loadSave() {
   try {
     const raw = window.localStorage && window.localStorage.getItem(SAVE_KEY);
@@ -2579,6 +2762,15 @@ function loadSave() {
         SAVE.unlocked = Math.max(0, Math.min(STAGES.length - 1, data.unlocked | 0));
         SAVE.best = (data.best && typeof data.best === 'object') ? data.best : {};
         SAVE.options = (data.options && typeof data.options === 'object') ? data.options : {};
+        // Bests saved before v5.4 were time x 12 m/s; convert them to the real-depth scale once.
+        if (data.depthV !== 2) {
+          for (const st of STAGES) {
+            const old = +SAVE.best[st.id] || 0;
+            if (!old) continue;
+            const t = st.endless ? old / 12 : Math.min(old / 12, st.clearTime);
+            SAVE.best[st.id] = Math.round(depthCurve(t) * depthScale(st));
+          }
+        }
       }
     }
   } catch (e) { /* no storage — in-memory only */ }
@@ -2702,7 +2894,7 @@ function weightedPick(pool) {
 
 function currentZone() {
   const zones = activeStage().zones || ZONES;
-  let t = G.t;
+  let t = zoneT();
   for (let i = 0; i < zones.length; i++) {
     if (t < zones[i].maxT) return { z: zones[i], idx: i };
   }
@@ -2724,7 +2916,9 @@ const TUNE = Object.assign({
   hpRampMul: 1, dmgRampMul: 1,       // multipliers on each stage's per-second HP / damage ramps
   lunge: true, gate: true,           // lab ablation switches (always on in the game)
   xpLin: 6, xpQuad: 0.35,            // level cost: 5 + xpLin·n + xpQuad·n²
-  hpDrop: 0.03,                      // chance a regular kill drops a hull repair
+  hpDrop: 0.012, hpLife: 20,         // chance a regular kill drops a hull repair, and how long it floats there
+  bossHp: 10,                        // stage boss HP, in elite-free creatures of its kind at that depth
+  floorSpawn: 0.7, ascentSpawn: 1.2,  // regular spawning during the boss fight / on the way up
   blend: 0.3,                        // last share of a zone in which the next zone's creatures fade in
 }, (typeof window !== 'undefined' && window.__avTune) || {});
 
@@ -2733,23 +2927,24 @@ const TUNE = Object.assign({
 // harder to simply outrun.
 // `zf` is a CONTINUOUS zone index (2.5 = halfway through zone 3), so crossing
 // a zone border is a slope, not a cliff.
-function zoneProgress() {
+function zoneProgress(t = zoneT()) {
   const zones = activeStage().zones || ZONES;
   let start = 0;
   for (let i = 0; i < zones.length; i++) {
     const end = zones[i].maxT;
-    if (end == null || G.t < end) return { idx: i, frac: end == null ? 0 : (G.t - start) / (end - start) };
+    if (end == null || t < end) return { idx: i, frac: end == null ? 0 : (t - start) / (end - start) };
     start = end;
   }
   return { idx: zones.length - 1, frac: 0 };
 }
 function enemyScale() {
-  const st = activeStage(), zp = zoneProgress();
+  const T = diffT(); // held at the floor: the way up is no softer than the bottom
+  const st = activeStage(), zp = zoneProgress(T);
   const zf = zp.idx + Math.min(1, zp.frac);
   return {
-    hp: (1 + zf * TUNE.hpZone + G.t * st.hpRamp * TUNE.hpRampMul) * st.difficulty,
-    dmg: (1 + zf * TUNE.dmgZone + G.t * st.dmgRamp * TUNE.dmgRampMul) * (1 + (st.difficulty - 1) * 0.5),
-    spd: (1 + zf * TUNE.spdZone + Math.min(TUNE.spdCap, G.t * TUNE.spdTime)) * (1 + (st.difficulty - 1) * 0.15),
+    hp: (1 + zf * TUNE.hpZone + T * st.hpRamp * TUNE.hpRampMul) * st.difficulty,
+    dmg: (1 + zf * TUNE.dmgZone + T * st.dmgRamp * TUNE.dmgRampMul) * (1 + (st.difficulty - 1) * 0.5),
+    spd: (1 + zf * TUNE.spdZone + Math.min(TUNE.spdCap, T * TUNE.spdTime)) * (1 + (st.difficulty - 1) * 0.15),
   };
 }
 // Field director: a floor on how many creatures are hunting the vessel. It
@@ -2840,13 +3035,13 @@ function spawnEnemy() {
 }
 
 // ---- Encirclement waves ----
-function ringInterval() { return Math.max(38, 70 - G.t / 30); }
+function ringInterval() { return Math.max(38, 70 - diffT() / 30); }
 function spawnRing() {
   const { z, idx } = currentZone();
   const pool = {};
   for (const k in z.pool) { const b = ENEMIES[k].behavior; if (b === 'chase' || b === 'drift') pool[k] = z.pool[k]; }
   if (!Object.keys(pool).length) return;
-  const n = Math.min(48, Math.round(TUNE.ringBase + TUNE.ringSlope * G.t / 60));
+  const n = Math.min(48, Math.round(TUNE.ringBase + TUNE.ringSlope * diffT() / 60));
   const r = Math.sqrt(W * W + H * H) / 2 + 40;
   const p = G.player, a0 = rand(0, TAU);
   const gap = idx < 2 ? 0.7 : idx < 3 ? 0.35 : 0; // shallow rings leave a way out
@@ -2942,7 +3137,9 @@ function spawnEnemyAt(type, x, y) {
 function spawnBoss() {
   const { idx } = currentZone();
   if (idx < 1) return;
-  const type = idx >= 4 ? 'leviathan' : (idx >= 3 ? 'leviathan' : 'anglerfish');
+  // Leviathans are kept for the sea floor (the stage boss) and the endless Mouth,
+  // so the first one a pilot meets is the one waiting at the bottom.
+  const type = idx >= 4 ? 'leviathan' : 'anglerfish';
   const dir = rand(0, Math.PI * 2);
   const d = Math.sqrt(W * W + H * H) / 2 + 90;
   const e = spawnEnemyAt(type, G.player.x + Math.cos(dir) * d, G.player.y + Math.sin(dir) * d);
@@ -3183,7 +3380,7 @@ function updateEnemies(dt) {
   // Uses a generous radius so nothing visible disappears.
   const leashR = Math.max(900, Math.hypot(W, H) * 0.78);
   for (const e of G.enemies) {
-    if (!e.dying && Math.hypot(e.x - p.x, e.y - p.y) > leashR) {
+    if (!e.dying && !e.stageBoss && Math.hypot(e.x - p.x, e.y - p.y) > leashR) {
       e.dying = true;
       e.leashed = true;
     }
@@ -3431,17 +3628,26 @@ function updateDeployables(dt) {
   // cooldown so a single shard doesn't delete a tank instantly). Each orbiter's
   // angle is computed from its index + a shared rotation phase, so the shards
   // are always perfectly equidistant regardless of how many there are.
-  const orbN = G.orbiters.length;
-  if (orbN > 0) {
-    G.orbiterPhase = (G.orbiterPhase || 0) + (G.orbiters[0].speed || 2.2) * dt;
-    for (let i = 0; i < orbN; i++) {
-      const o = G.orbiters[i];
-      const ang = G.orbiterPhase + (i / orbN) * Math.PI * 2;
+  // Each weapon's set keeps its own count and its own phase, so two sets
+  // (Orbital Ring and Halo Array) never share slots. The Halo's inner ring
+  // turns against its outer one.
+  if (G.orbiters.length > 0) {
+    const ph = G.orbPhase || (G.orbPhase = {});
+    const nBy = {}, iBy = {};
+    for (const o of G.orbiters) {
+      const k = o._inner ? o.owner + ':in' : o.owner;
+      if (!(o.owner in iBy)) { iBy[o.owner] = 0; ph[o.owner] = (ph[o.owner] || 0) + (o.speed || 2.2) * dt; }
+      nBy[k] = (nBy[k] || 0) + 1; iBy[k] = 0;
+    }
+    for (const o of G.orbiters) {
+      const k = o._inner ? o.owner + ':in' : o.owner;
+      const slot = (iBy[k]++ / nBy[k]) * Math.PI * 2;
+      const ang = o._inner ? -ph[o.owner] * 1.15 + slot : ph[o.owner] + slot;
       o.x = p.x + Math.cos(ang) * o.radius;
       o.y = p.y + Math.sin(ang) * o.radius;
       o.ang = ang; // kept for rendering spin
       // decay hit cooldowns
-      for (const k in o.hitCD) { o.hitCD[k] -= dt; if (o.hitCD[k] <= 0) delete o.hitCD[k]; }
+      for (const k2 in o.hitCD) { o.hitCD[k2] -= dt; if (o.hitCD[k2] <= 0) delete o.hitCD[k2]; }
       grid.forEachInRadius(o.x, o.y, o.size + 30, e => {
         if (e.dying || o.hitCD[e.id]) return;
         const d = Math.hypot(e.x - o.x, e.y - o.y);
@@ -3454,34 +3660,47 @@ function updateDeployables(dt) {
   }
 
   // Drones — orbit the player, fire at nearest enemy in range on a timer. Like
-  // the orbiters, each drone's angle is derived from its index + a shared
-  // rotation phase every frame, so they stay perfectly equidistant no matter
-  // how the count changes (level-ups / artifacts). They lerp to the new slot,
-  // so a count change reshuffles the ring smoothly instead of snapping.
-  const droneN = G.drones.length;
-  for (let i = 0; i < droneN; i++) {
-    const d = G.drones[i];
-    const ang = G.t * 0.8 + (i / droneN) * Math.PI * 2;
-    const tx = p.x + Math.cos(ang) * 52;
-    const ty = p.y + Math.sin(ang) * 52;
-    d.x = lerp(d.x, tx, dt * 6);
-    d.y = lerp(d.y, ty, dt * 6);
-    d.fireT -= dt;
-    if (d.fireT <= 0) {
-      const tgt = nearestEnemy(d, d.range);
-      if (tgt) {
-        const a = angle(d, tgt);
-        G.projectiles.push({
-          type: 'torpedo',
-          x: d.x, y: d.y,
-          vx: Math.cos(a) * d.projSpeed, vy: Math.sin(a) * d.projSpeed,
-          dmg: d.dmg, life: 1.3, age: 0,
-          radius: 5, color: '#ffe066',
-          pierce: 1 + p.bonus.pierce, source: 'drone',
-        });
-        d.fireT = d.fireRate;
-      } else {
-        d.fireT = 0.15;
+  // the orbiters, each drone's angle is derived from its index within its own
+  // weapon's set + a shared rotation every frame, so a set stays equidistant
+  // no matter how its count changes. They lerp to the new slot, so a count
+  // change reshuffles the ring smoothly instead of snapping. Sentry Drones
+  // hold a tight ring; the Drone Fleet flies a wider one the other way round.
+  if (G.drones.length > 0) {
+    const nBy = {}, iBy = {};
+    for (const d of G.drones) { nBy[d.owner] = (nBy[d.owner] || 0) + 1; iBy[d.owner] = 0; }
+    for (const d of G.drones) {
+      const fleet = d.owner === 'swarm_fleet';
+      const slot = (iBy[d.owner]++ / nBy[d.owner]) * Math.PI * 2;
+      const ang = (fleet ? -G.t * 0.6 : G.t * 0.8) + slot;
+      const ringR = fleet ? 74 : 52;
+      const tx = p.x + Math.cos(ang) * ringR;
+      const ty = p.y + Math.sin(ang) * ringR;
+      d.x = lerp(d.x, tx, dt * 6);
+      d.y = lerp(d.y, ty, dt * 6);
+      if (fleet) {
+        // fighters point along their path, and snap toward what they shoot at
+        const want = d.aimT > 0 ? d.aim : ang - Math.PI / 2;
+        d.face = (d.face ?? want) + Math.atan2(Math.sin(want - (d.face ?? want)), Math.cos(want - (d.face ?? want))) * Math.min(1, dt * 10);
+        if (d.aimT > 0) d.aimT -= dt;
+      }
+      d.fireT -= dt;
+      if (d.fireT <= 0) {
+        const tgt = nearestEnemy(d, d.range);
+        if (tgt) {
+          const a = angle(d, tgt);
+          G.projectiles.push({
+            type: 'torpedo',
+            x: d.x, y: d.y,
+            vx: Math.cos(a) * d.projSpeed, vy: Math.sin(a) * d.projSpeed,
+            dmg: d.dmg, life: 1.3, age: 0,
+            radius: 5, color: fleet ? '#ff8adf' : '#ffe066',
+            pierce: 1 + p.bonus.pierce, source: 'drone',
+          });
+          d.fireT = d.fireRate;
+          if (fleet) { d.aim = a; d.aimT = 0.22; }
+        } else {
+          d.fireT = 0.15;
+        }
       }
     }
   }
@@ -3545,6 +3764,8 @@ function updatePickups(dt) {
         if (p.xp >= p.xpToNext) levelUp();
       } else if (pk.type === 'hp') {
         p.hp = Math.min(p.maxHp, p.hp + pk.value);
+      } else if (pk.type === 'relic') {
+        beginAscent();
       }
     }
   }
@@ -4579,9 +4800,14 @@ const AMB_FISH_CAP = 60;
 
 function introOn() { return !G.skipIntro && G.t < INTRO_END; }
 function introDiveU() { return G.t < INTRO_FLOAT ? 0 : Math.min(1, (G.t - INTRO_FLOAT) / INTRO_DIVE); }
-function surfaceHeight() { const u = introDiveU(); return u * u * (3 - 2 * u) * STACK_CAM_D * 0.88; }
-// weapons stay quiet until the vessel is properly under
-function introWeaponsHeld() { return !G.skipIntro && G.t < INTRO_FLOAT + INTRO_DIVE * 0.45; }
+// The same surface plays twice: receding at the start of a dive, and coming
+// back down over the vessel when it breaches at the end of a stage.
+function surfaceOn() { return G.phase === 'breach' || introOn(); }
+function surfaceU() { return G.phase === 'breach' ? 1 - Math.min(1, G.breachT / BREACH_RISE) : introDiveU(); } // 0 = at the surface
+function surfFloating() { return G.phase === 'breach' ? G.breachT >= BREACH_RISE : (introOn() && G.t < INTRO_FLOAT); }
+function surfaceHeight() { const u = surfaceU(); return u * u * (3 - 2 * u) * STACK_CAM_D * 0.88; }
+// weapons stay quiet until the vessel is properly under, and once it is back up
+function introWeaponsHeld() { return G.phase === 'breach' || (!G.skipIntro && G.t < INTRO_FLOAT + INTRO_DIVE * 0.45); }
 
 // Tileable wave texture (integer-frequency sines ⇒ seamless), baked once.
 let _surfTex;
@@ -4611,9 +4837,10 @@ function drawSurface(alpha) {
   if (alpha <= 0.01) return;
   const hs = surfaceHeight(), k = STACK_CAM_D / (STACK_CAM_D - hs), rc = rawCtx;
   const cx = W / 2 + (G._shx || 0), cy = H / 2 + (G._shy || 0);
-  const tx = cx - G.cam.x * k, ty = cy - G.cam.y * k - hs * STACK_TILT;
+  const ax = G.surfX || 0, ay = G.surfY || 0; // where the ship is (the origin, or where the vessel breached)
+  const tx = cx - (G.cam.x - ax) * k, ty = cy - (G.cam.y - ay) * k - hs * STACK_TILT;
   const x0 = -tx / k, x1 = (W - tx) / k, y0 = -ty / k, y1 = (H - ty) / k;
-  rc.setTransform(DPR * k, 0, 0, DPR * k, DPR * tx, DPR * ty);
+  rc.setTransform(DPR * k, 0, 0, DPR * k, DPR * tx, DPR * ty); // surface-local space: (0,0) is the anchor
   const tex = surfaceTexture();
   rc.globalAlpha = alpha;
   if (!tex) { rc.fillStyle = '#2a9ec0'; rc.fillRect(x0, y0, x1 - x0, y1 - y0); }
@@ -4648,8 +4875,8 @@ function drawSurface(alpha) {
   }
   // the support ship and marker buoys ride on the surface plane
   const ship = getStack('ship'), buoy = getStack('buoy');
-  if (ship) drawStackAt(ship, SHIP_POS.x, SHIP_POS.y + Math.sin(G.t * 0.8) * 1.5, -hs, Math.sin(G.t * 0.6) * 0.012, 0, alpha, 'high');
-  if (buoy) for (const b of BUOYS) drawStackAt(buoy, b.x, b.y + Math.sin(G.t * 1.7 + b.x) * 1.2, -hs, Math.sin(G.t * 1.3 + b.y) * 0.3, 0, alpha, 'high');
+  if (ship) drawStackAt(ship, ax + SHIP_POS.x, ay + SHIP_POS.y + Math.sin(G.t * 0.8) * 1.5, -hs, Math.sin(G.t * 0.6) * 0.012, 0, alpha, 'high');
+  if (buoy) for (const b of BUOYS) drawStackAt(buoy, ax + b.x, ay + b.y + Math.sin(G.t * 1.7 + b.x) * 1.2, -hs, Math.sin(G.t * 1.3 + b.y) * 0.3, 0, alpha, 'high');
   stackEnd();
 }
 // Foam collar around the vessel while it floats.
@@ -4659,6 +4886,73 @@ function drawFloatFoam(p) {
     ctx.strokeStyle = `rgba(235,250,255,${0.55 * (1 - ph)})`;
     ctx.lineWidth = 1.6 * (1 - ph) + 0.4;
     ctx.beginPath(); ctx.ellipse(p.x, p.y, 20 + ph * 22, 11 + ph * 16, p.lastMoveAngle || 0, 0, TAU); ctx.stroke();
+  }
+}
+
+// Screen-space overlay for the floor / boss / ascent phases: the rising
+// streaks, the boss's name and health, the current objective and the banner.
+function drawStageOverlay() {
+  const ph = G.phase;
+  // climbing: pale streaks falling away toward the centre of the screen (the
+  // water the vessel is leaving behind), stronger the faster it rises
+  if (ph === 'ascent' || (ph === 'breach' && G.breachT < BREACH_RISE)) {
+    const R = Math.hypot(W, H) * 0.56, k = ph === 'ascent' ? Math.min(1, G.phaseT / 1.5) : 1 - G.breachT / BREACH_RISE;
+    ctx.save();
+    ctx.strokeStyle = '#bfe9ff'; ctx.lineCap = 'round';
+    for (let i = 0; i < 34; i++) {
+      const a = _hash(i, 3, 11) * TAU, sp = 0.45 + _hash(i, 5, 12) * 0.5;
+      const u = (G.t * sp + _hash(i, 7, 13)) % 1;          // 0 = at the edge, 1 = gone into the deep
+      const r = R * (1 - u * 0.78), len = (18 + 50 * (1 - u)) * (0.6 + _hash(i, 9, 14) * 0.8);
+      ctx.globalAlpha = 0.22 * k * Math.sin(u * Math.PI) * (1 - u * 0.5);
+      ctx.lineWidth = 1 + (1 - u) * 1.4;
+      ctx.beginPath();
+      ctx.moveTo(W / 2 + Math.cos(a) * r, H / 2 + Math.sin(a) * r);
+      ctx.lineTo(W / 2 + Math.cos(a) * (r + len), H / 2 + Math.sin(a) * (r + len));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+  const topY = Math.max(96, H * 0.13);
+  ctx.save();
+  ctx.textAlign = 'center';
+  if (ph === 'boss' && G.stageBoss) {
+    const b = G.stageBoss, bw = Math.min(300, W - 70), x0 = (W - bw) / 2, f = clamp(b.hp / b.maxHp, 0, 1);
+    ctx.font = "700 12px 'Cinzel', serif";
+    ctx.fillStyle = '#ff5a7a'; ctx.shadowBlur = 12; ctx.shadowColor = '#ff3060';
+    ctx.fillText(b.bossName || 'THE LEVIATHAN', W / 2, topY - 8);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(20, 2, 8, 0.75)'; ctx.fillRect(x0 - 1, topY - 1, bw + 2, 8);
+    ctx.fillStyle = b.flashT > 0 ? '#ffffff' : '#ff3060'; ctx.fillRect(x0, topY, bw * f, 6);
+    ctx.strokeStyle = 'rgba(255, 90, 122, 0.7)'; ctx.lineWidth = 1; ctx.strokeRect(x0 - 1.5, topY - 1.5, bw + 3, 9);
+  } else if (ph === 'relic') {
+    ctx.font = "500 12px 'Share Tech Mono', monospace";
+    ctx.fillStyle = `rgba(255, 150, 235, ${0.7 + Math.sin(G.t * 4) * 0.3})`; ctx.shadowBlur = 10; ctx.shadowColor = '#ff5bdf';
+    ctx.fillText('RECOVER THE ' + RELIC_NAME, W / 2, topY);
+  } else if (ph === 'ascent') {
+    const bw = Math.min(220, W - 110), x0 = (W - bw) / 2, u = ascentU();
+    ctx.font = "500 12px 'Share Tech Mono', monospace";
+    ctx.fillStyle = `rgba(190, 235, 255, ${0.75 + Math.sin(G.t * 5) * 0.25})`; ctx.shadowBlur = 10; ctx.shadowColor = '#5be7ff';
+    ctx.fillText('\u25B2 ASCENDING \u25B2', W / 2, topY - 8);
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = 'rgba(2, 12, 20, 0.7)'; ctx.fillRect(x0 - 1, topY - 1, bw + 2, 6);
+    ctx.fillStyle = '#7be8ff'; ctx.fillRect(x0, topY, bw * u, 4);
+  }
+  ctx.restore();
+  if (G.banner) {
+    const b = G.banner, a = clamp(Math.min(b.t / 0.35, (b.dur - b.t) / 0.8), 0, 1);
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.font = "700 24px 'Cinzel', serif";
+    const fit = Math.min(1, (W - 36) / Math.max(1, ctx.measureText(b.text).width)); // long titles shrink to fit a phone
+    if (fit < 1) ctx.font = `700 ${Math.floor(24 * fit)}px 'Cinzel', serif`;
+    ctx.fillStyle = `rgba(255, 235, 250, ${a})`; ctx.shadowBlur = 24; ctx.shadowColor = '#ff5bdf';
+    ctx.fillText(b.text, W / 2, H / 2 - 118);
+    if (b.sub) {
+      ctx.font = "500 12px 'Share Tech Mono', monospace";
+      ctx.fillStyle = `rgba(255, 150, 235, ${a})`; ctx.shadowBlur = 10;
+      ctx.fillText(b.sub.toUpperCase(), W / 2, H / 2 - 96);
+    }
+    ctx.restore();
   }
 }
 
@@ -4694,7 +4988,7 @@ function drawSnowLayer(L, r, g, b, alphaMul) {
   }
 }
 function snowColour() {
-  const d = lerpDepth(DEPTH_DARK, G.t)[0];
+  const d = lerpDepth(DEPTH_DARK, zoneT())[0];
   return [Math.round(200 - 70 * d), Math.round(235 - 75 * d), Math.round(255 - 60 * d), 1 - d * 0.35];
 }
 function drawSnowFar() {
@@ -4848,9 +5142,9 @@ function render() {
 
   // background — depth-adaptive color, fades from ocean blue to abyss black
   const { idx } = currentZone();
-  const [bgCR, bgCG, bgCB] = lerpDepth(DEPTH_BG_C, G.t).map(Math.round);
-  const [bgER, bgEG, bgEB] = lerpDepth(DEPTH_BG_E, G.t).map(Math.round);
-  const darkness = lerpDepth(DEPTH_DARK, G.t)[0];
+  const [bgCR, bgCG, bgCB] = lerpDepth(DEPTH_BG_C, zoneT()).map(Math.round);
+  const [bgER, bgEG, bgEB] = lerpDepth(DEPTH_BG_E, zoneT()).map(Math.round);
+  const darkness = lerpDepth(DEPTH_DARK, zoneT())[0];
   const bgGrad = ctx.createRadialGradient(W / 2, H / 2, 0, W / 2, H / 2, Math.max(W, H));
   bgGrad.addColorStop(0, `rgb(${bgCR},${bgCG},${bgCB})`);
   bgGrad.addColorStop(1, `rgb(${bgER},${bgEG},${bgEB})`);
@@ -4901,7 +5195,7 @@ function render() {
   // harmless fish schools swimming below the plane
   drawAmbientFish();
   // while bobbing at the surface, the sea surface hides everything below it
-  const floating = introOn() && G.t < INTRO_FLOAT;
+  const floating = surfFloating();
   if (floating) drawSurface(0.94);
 
   // creatures still below the play plane (rising from the abyss) draw UNDER
@@ -4925,11 +5219,46 @@ function render() {
     ctx.beginPath(); ctx.arc(e.x, e.y, e.radius * (1.1 + (1 - u) * 1.2) + pulse * 3, 0, Math.PI * 2); ctx.stroke();
   }
 
+  // the stage boss: a slow red ring on the floor under it, so it reads as THE one
+  if (G.stageBoss && !G.stageBoss.dying && !G.stageBoss.submerged) {
+    const b = G.stageBoss, pu = 0.5 + Math.sin(G.t * 2.2) * 0.5;
+    ctx.save();
+    ctx.strokeStyle = '#ff3060'; ctx.shadowBlur = 18; ctx.shadowColor = '#ff3060';
+    ctx.lineWidth = 2; ctx.globalAlpha = 0.35 + pu * 0.25;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.radius * 2.1 + pu * 6, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 1; ctx.globalAlpha = 0.2;
+    ctx.beginPath(); ctx.arc(b.x, b.y, b.radius * 2.9 + pu * 10, 0, Math.PI * 2); ctx.stroke();
+    ctx.restore();
+  }
+
   // pickups
   for (const pk of G.pickups) {
     ctx.save();
     ctx.translate(pk.x, pk.y);
-    if (pk.type === 'xp') {
+    if (pk.type === 'relic') {
+      // the Trench Heart: a beating magenta core in a cage of slow rings
+      const beat = Math.pow(Math.max(0, Math.sin(G.t * 4.2)), 6), bob = Math.sin(G.t * 2) * 3;
+      ctx.translate(0, bob);
+      ctx.shadowBlur = 30; ctx.shadowColor = '#ff5bdf';
+      ctx.globalAlpha = 0.22 + beat * 0.2;
+      ctx.fillStyle = '#ff5bdf';
+      ctx.beginPath(); ctx.arc(0, 0, 24 + beat * 8, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1;
+      ctx.strokeStyle = '#ffd0f4'; ctx.lineWidth = 1.5;
+      for (let i = 0; i < 2; i++) {
+        ctx.save(); ctx.rotate(G.t * (i ? -0.9 : 0.7) + i);
+        ctx.beginPath(); ctx.ellipse(0, 0, 17, 7, 0, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+      ctx.fillStyle = '#ff2a8a';
+      const hr = 7 + beat * 3;
+      ctx.beginPath();
+      ctx.moveTo(0, hr); ctx.bezierCurveTo(-hr * 1.6, -hr * 0.2, -hr * 0.7, -hr * 1.3, 0, -hr * 0.45);
+      ctx.bezierCurveTo(hr * 0.7, -hr * 1.3, hr * 1.6, -hr * 0.2, 0, hr);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.globalAlpha = 0.6 + beat * 0.4;
+      ctx.beginPath(); ctx.arc(-hr * 0.3, -hr * 0.35, 1.6, 0, Math.PI * 2); ctx.fill();
+    } else if (pk.type === 'xp') {
       ctx.shadowBlur = 14; ctx.shadowColor = '#3effa5';
       ctx.fillStyle = '#3effa5';
       ctx.rotate(G.t * 2);
@@ -4985,6 +5314,25 @@ function render() {
       ctx.shadowBlur = 14; ctx.shadowColor = '#ffd34d';
       ctx.globalAlpha = 0.7 + Math.sin(G.t * 5) * 0.3;
       ctx.beginPath(); ctx.moveTo(10, 0); ctx.lineTo(-6, -6); ctx.lineTo(-6, 6); ctx.closePath(); ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  // off-screen pointers to the stage boss and to the Trench Heart
+  {
+    const marks = [];
+    if (G.stageBoss && !G.stageBoss.dying) marks.push([G.stageBoss, '#ff3060']);
+    for (const pk of G.pickups) if (pk.type === 'relic') marks.push([pk, '#ff5bdf']);
+    for (const [m, col] of marks) {
+      if (m.x > viewL2 && m.x < viewR2 && m.y > viewT2 && m.y < viewB2) continue;
+      const ang = Math.atan2(m.y - G.cam.y, m.x - G.cam.x);
+      const ix = G.cam.x + Math.cos(ang) * (Math.min(W, H) * 0.42);
+      const iy = G.cam.y + Math.sin(ang) * (Math.min(W, H) * 0.42);
+      ctx.save();
+      ctx.translate(ix, iy); ctx.rotate(ang);
+      ctx.fillStyle = col; ctx.shadowBlur = 16; ctx.shadowColor = col;
+      ctx.globalAlpha = 0.75 + Math.sin(G.t * 6) * 0.25;
+      ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-8, -9); ctx.lineTo(-3, 0); ctx.lineTo(-8, 9); ctx.closePath(); ctx.fill();
       ctx.restore();
     }
   }
@@ -5062,50 +5410,95 @@ function render() {
     ctx.save(); ctx.translate(m.x, m.y);
     const armed = m.armT <= 0;
     const blink = armed ? (0.5 + Math.sin(G.t * 8) * 0.5) : 0.3;
-    ctx.shadowBlur = 12; ctx.shadowColor = '#ff7a3c';
-    ctx.fillStyle = armed ? '#ff7a3c' : '#7a4a2c';
+    // Abyssal Minefield mines are larger, red and eight-spiked, so they read
+    // apart from the Proximity Mine's small orange ones.
+    const mc = m.evolved ? '#ff4a6a' : '#ff7a3c', mr = m.evolved ? 9 : 6, spikes = m.evolved ? 8 : 6;
+    ctx.shadowBlur = 12; ctx.shadowColor = mc;
+    ctx.fillStyle = armed ? mc : (m.evolved ? '#6a2030' : '#7a4a2c');
     ctx.globalAlpha = blink;
-    ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(0, 0, mr, 0, Math.PI * 2); ctx.fill();
     ctx.globalAlpha = 1;
     // spikes
-    ctx.strokeStyle = '#ff7a3c'; ctx.lineWidth = 1.5;
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
+    ctx.strokeStyle = mc; ctx.lineWidth = 1.5;
+    for (let i = 0; i < spikes; i++) {
+      const a = (i / spikes) * Math.PI * 2 + (m.evolved ? G.t * 0.8 : 0);
       ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * 6, Math.sin(a) * 6);
-      ctx.lineTo(Math.cos(a) * 10, Math.sin(a) * 10);
+      ctx.moveTo(Math.cos(a) * mr, Math.sin(a) * mr);
+      ctx.lineTo(Math.cos(a) * (mr + 4.5), Math.sin(a) * (mr + 4.5));
       ctx.stroke();
     }
     ctx.restore();
   }
 
-  // orbiters
+  // orbiters. Orbital Ring: small cyan four-point shards. Halo Array: long
+  // gold blades on two faint counter-turning rings.
+  {
+    const haloR = {};
+    for (const o of G.orbiters) if (o.owner === 'halo_array') haloR[o._inner ? 'in' : 'out'] = o.radius;
+    const hp = G.player;
+    ctx.save();
+    ctx.strokeStyle = '#ffd27a'; ctx.lineWidth = 1.5;
+    for (const k in haloR) {
+      ctx.globalAlpha = 0.16 + Math.sin(G.t * 3 + (k === 'in' ? 2 : 0)) * 0.05;
+      ctx.beginPath(); ctx.arc(hp.x, hp.y, haloR[k], 0, Math.PI * 2); ctx.stroke();
+    }
+    ctx.restore();
+  }
   for (const o of G.orbiters) {
     ctx.save(); ctx.translate(o.x, o.y);
-    ctx.shadowBlur = 16; ctx.shadowColor = '#7be8ff';
-    ctx.fillStyle = '#cdf3ff';
-    ctx.rotate(o.ang * 2);
-    ctx.beginPath();
-    for (let i = 0; i < 4; i++) {
-      const a = (i / 4) * Math.PI * 2;
-      const r = i % 2 === 0 ? o.size : o.size * 0.5;
-      const px = Math.cos(a) * r, py = Math.sin(a) * r;
-      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    if (o.owner === 'halo_array') {
+      ctx.shadowBlur = 18; ctx.shadowColor = '#ffb84a';
+      ctx.fillStyle = '#fff3c4';
+      ctx.rotate(o.ang + (o._inner ? -Math.PI / 2 : Math.PI / 2)); // blade lies along the ring
+      const L = o.size * 1.9, Wd = o.size * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(L, 0); ctx.quadraticCurveTo(0, -Wd * 1.6, -L * 0.8, 0); ctx.quadraticCurveTo(0, Wd * 0.5, L, 0);
+      ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#ffb84a';
+      ctx.beginPath(); ctx.arc(0, -Wd * 0.25, o.size * 0.22, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.shadowBlur = 16; ctx.shadowColor = '#7be8ff';
+      ctx.fillStyle = '#cdf3ff';
+      ctx.rotate(o.ang * 2);
+      ctx.beginPath();
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2;
+        const r = i % 2 === 0 ? o.size : o.size * 0.5;
+        const px = Math.cos(a) * r, py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.closePath(); ctx.fill();
     }
-    ctx.closePath(); ctx.fill();
     ctx.restore();
   }
 
-  // drones
+  // drones. Sentry Drone: a round yellow pod with one eye. Drone Fleet: a
+  // magenta delta-wing fighter that points where it flies and shoots.
   for (const d of G.drones) {
     ctx.save(); ctx.translate(d.x, d.y);
-    ctx.shadowBlur = 14; ctx.shadowColor = '#ffe066';
-    ctx.fillStyle = '#3a3418';
-    ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-    // eye
-    ctx.fillStyle = '#ffe066';
-    ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
+    if (d.owner === 'swarm_fleet') {
+      ctx.rotate(d.face || 0);
+      ctx.shadowBlur = 14; ctx.shadowColor = '#ff5bdf';
+      ctx.fillStyle = '#2a1030';
+      ctx.strokeStyle = '#ff8adf'; ctx.lineWidth = 1.5; ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(11, 0); ctx.lineTo(-7, -8); ctx.lineTo(-3, 0); ctx.lineTo(-7, 8);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#ffe6fa';
+      ctx.beginPath(); ctx.arc(3, 0, 2, 0, Math.PI * 2); ctx.fill();
+      // engine flicker
+      ctx.globalAlpha = 0.55 + Math.sin(G.t * 30 + d.offAng * 7) * 0.3;
+      ctx.fillStyle = '#ff5bdf';
+      ctx.beginPath(); ctx.moveTo(-4, -2.5); ctx.lineTo(-10 - Math.sin(G.t * 24 + d.offAng) * 2, 0); ctx.lineTo(-4, 2.5); ctx.closePath(); ctx.fill();
+    } else {
+      ctx.shadowBlur = 14; ctx.shadowColor = '#ffe066';
+      ctx.fillStyle = '#3a3418';
+      ctx.strokeStyle = '#ffe066'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(0, 0, 7, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // eye
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath(); ctx.arc(0, 0, 2.5, 0, Math.PI * 2); ctx.fill();
+    }
     ctx.restore();
   }
 
@@ -5242,19 +5635,37 @@ function render() {
       ctx.translate(fx.x, fx.y);
       ctx.shadowBlur = 30; ctx.shadowColor = fx.color;
       const phase = t < 0.55 ? (1 - t / 0.55) : ((t - 0.55) / 0.45);
-      // gathering rings
+      const gather = t < 0.55 ? t / 0.55 : 1;
+      // the crush zone itself: a faint disc and rim, so the reach is readable
+      ctx.fillStyle = fx.color;
+      ctx.globalAlpha = (t < 0.55 ? 0.10 + gather * 0.12 : 0.22 * (1 - phase));
+      ctx.beginPath(); ctx.arc(0, 0, fx.r, 0, Math.PI * 2); ctx.fill();
       ctx.strokeStyle = fx.color;
-      ctx.lineWidth = 1.5; ctx.globalAlpha = 0.7;
+      ctx.lineWidth = 2; ctx.globalAlpha = (t < 0.55 ? 0.35 + gather * 0.35 : 0.7 * (1 - phase));
+      ctx.beginPath(); ctx.arc(0, 0, fx.r, 0, Math.PI * 2); ctx.stroke();
+      // rings drawn inward to the centre, then thrown back out
+      ctx.lineWidth = 3; ctx.globalAlpha = 0.85;
       for (let i = 0; i < 4; i++) {
         const r = fx.r * (1 - phase) * (0.5 + i * 0.15);
         ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.stroke();
       }
-      // burst
+      // dark core that tightens as the water is pulled in
+      if (t < 0.55) {
+        ctx.globalAlpha = 0.5 + gather * 0.4;
+        ctx.fillStyle = '#12082a';
+        ctx.beginPath(); ctx.arc(0, 0, 4 + fx.r * 0.16 * (1 - gather), 0, Math.PI * 2); ctx.fill();
+      }
+      // burst: white-hot centre and a shock ring out to the full reach
       if (t > 0.5) {
-        ctx.globalAlpha = 1 - (t - 0.5) * 2;
+        const b = (t - 0.5) * 2;
+        ctx.globalAlpha = 1 - b;
         ctx.fillStyle = fx.color;
-        const burstR = (t - 0.5) * 2 * fx.r * 0.6;
-        ctx.beginPath(); ctx.arc(0, 0, burstR, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, 0, b * fx.r * 0.6, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.globalAlpha = (1 - b) * 0.9;
+        ctx.beginPath(); ctx.arc(0, 0, Math.max(0, fx.r * 0.22 * (1 - b * 0.5)), 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#e9dcff'; ctx.lineWidth = 5 * (1 - b) + 1;
+        ctx.beginPath(); ctx.arc(0, 0, b * fx.r, 0, Math.PI * 2); ctx.stroke();
       }
       ctx.restore();
     } else if (fx.type === 'arc') {
@@ -5327,13 +5738,25 @@ function render() {
       // soft inky blob: layered translucent fills, denser at the core
       ctx.save();
       ctx.translate(fx.x, fx.y);
-      const fade = Math.min(1, (fx.life - fx.age) / 0.6) * Math.min(1, fx.age / 0.3);
+      // blooms out as it is vented, thins slowly at the end of its life
+      const grow = 1 - Math.pow(1 - Math.min(1, fx.age / 0.9), 3);
+      const fade = Math.min(1, (fx.life - fx.age) / 1.2) * Math.min(1, fx.age / 0.3);
+      const R = fx.radius * (0.35 + 0.65 * grow);
       ctx.shadowBlur = 24; ctx.shadowColor = fx.color;
       ctx.fillStyle = fx.color;
-      ctx.globalAlpha = 0.16 * fade;
-      ctx.beginPath(); ctx.arc(0, 0, fx.radius, 0, Math.PI * 2); ctx.fill();
-      ctx.globalAlpha = 0.22 * fade;
-      ctx.beginPath(); ctx.arc(0, 0, fx.radius * 0.6, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.14 * fade;
+      ctx.beginPath(); ctx.arc(0, 0, R, 0, Math.PI * 2); ctx.fill();
+      // slow-churning lobes, so a long-lived plume looks alive rather than a flat disc
+      ctx.shadowBlur = 0;
+      ctx.globalAlpha = 0.10 * fade;
+      const seed = (fx.x0 ?? (fx.x0 = fx.x)) * 0.013;
+      for (let i = 0; i < 5; i++) {
+        const a = seed + i * 1.2566 + fx.age * (i % 2 ? 0.22 : -0.17);
+        const lr = R * (0.44 + 0.08 * Math.sin(fx.age * 0.9 + i * 2.1));
+        ctx.beginPath(); ctx.arc(Math.cos(a) * R * 0.48, Math.sin(a) * R * 0.48, lr, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 0.20 * fade;
+      ctx.beginPath(); ctx.arc(0, 0, R * 0.55, 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
   }
@@ -5367,7 +5790,7 @@ function render() {
   }
 
   // the dive: the surface recedes overhead, growing and fading as it rises
-  if (introOn() && !floating) drawSurface(0.94 * Math.pow(1 - introDiveU(), 1.4));
+  if (surfaceOn() && !floating) drawSurface(0.94 * Math.pow(1 - surfaceU(), 1.4));
   // a few large, near specks between the plane and the camera
   if (!floating) { drawSnowNear(); stackEnd(); }
 
@@ -5402,7 +5825,7 @@ function render() {
   };
 
   lightCtx.clearRect(0, 0, W, H);
-  const [dr, dg, db] = lerpDepth(DEPTH_TINT, G.t).map(Math.round);
+  const [dr, dg, db] = lerpDepth(DEPTH_TINT, zoneT()).map(Math.round);
   lightCtx.fillStyle = `rgba(${dr},${dg},${db},${darkness})`;
   lightCtx.fillRect(0, 0, W, H);
   // Radial depth fog — edges always darker, light sources can punch through it
@@ -5494,7 +5917,10 @@ function render() {
     if (fx.type !== 'implosion') continue;
     const t2 = fx.age / fx.life;
     if (t2 > 0.5) {
-      addLight(wx(fx.x), wy(fx.y), (t2 - 0.5) * 2 * fx.r + 30, (1 - (t2 - 0.5) * 2) * 0.7);
+      addLight(wx(fx.x), wy(fx.y), (t2 - 0.5) * 2 * fx.r + 30, (1 - (t2 - 0.5) * 2) * 0.8);
+    } else {
+      // lit while it gathers too: without this the build-up was drawn in the dark
+      addLight(wx(fx.x), wy(fx.y), fx.r * 1.1, 0.3 + t2 * 0.5);
     }
   }
 
@@ -5512,6 +5938,11 @@ function render() {
   for (const v of G.voids) {
     const k = 1 - Math.abs(0.5 - v.age / v.life) * 2;
     addLight(wx(v.x), wy(v.y), v.dmgR * 0.6, 0.18 * k);
+  }
+
+  // The Trench Heart — the brightest thing on the floor
+  for (const pk of G.pickups) {
+    if (pk.type === 'relic') addLight(wx(pk.x), wy(pk.y), 130, 0.75 + Math.sin(G.t * 4.2) * 0.15);
   }
 
   // Treasure chests — golden pulse draws you toward them
@@ -5557,6 +5988,8 @@ function render() {
   vg.addColorStop(1, `rgba(0,0,0,${Math.min(1, 0.18 + darkness * 0.50)})`);
   ctx.fillStyle = vg;
   ctx.fillRect(0, 0, W, H);
+
+  drawStageOverlay();
 
   // zone name flash
   if (G.zoneFlashT && G.zoneFlashT > 0) {
@@ -5625,7 +6058,7 @@ function drawPlayer(ctx, p) {
     const s = getStack('vessel');
     if (s) {
       const fr = Math.floor(p._pc || 0) % s.F; // propeller clock (updateWake)
-      const bob = introOn() && G.t < INTRO_FLOAT ? -2 - Math.sin(G.t * 2.4) * 1.5 : 0;
+      const bob = surfFloating() ? -2 - Math.sin(G.t * 2.4) * 1.5 : 0;
       drawStackAt(s, p.x, p.y, bob, (p.lastMoveAngle || 0) + (bob ? Math.sin(G.t * 1.7) * 0.05 : 0),
         p.flashT > 0 ? s.flashRow : fr, 1, 'high');
       stackEnd();
@@ -5747,8 +6180,7 @@ function buildUpgradePool() {
         p.weapons.push({ id: ev.to, lvl: 1, cd: 0 });
         // Clear deployables tied to the consumed weapons; the evolved weapon
         // rebuilds its own set on its next fire (within ~0.5s).
-        if (ev.from.includes('orbital_ring')) G.orbiters = [];
-        if (ev.from.includes('drone_gun')) G.drones = [];
+        pruneDeployables();
       }
     });
   }
@@ -6006,7 +6438,7 @@ function updateHUD() {
   if (!p) return;
   document.getElementById('hud-hp').style.width = Math.max(0, (p.hp / p.maxHp) * 100) + '%';
   document.getElementById('hud-xp').style.width = Math.max(0, (p.xp / p.xpToNext) * 100) + '%';
-  document.getElementById('hud-depth').textContent = Math.floor(G.t * 12) + 'M';
+  document.getElementById('hud-depth').textContent = depthNow() + 'M';
   const mins = Math.floor(G.t / 60);
   const secs = Math.floor(G.t % 60);
   document.getElementById('hud-time').textContent = `${mins}:${secs.toString().padStart(2, '0')}`;
@@ -6177,7 +6609,7 @@ function startGame() {
   G.bursts = [];
   G.chests = [];
   G.orbiters = [];
-  G.orbiterPhase = 0;
+  G.orbPhase = {};
   G.drones = [];
   G.mines = [];
   G.enemiesKilled = 0;
@@ -6188,6 +6620,9 @@ function startGame() {
   G._lastOfferedKeys = [];
   G.zoneIdx = 0;
   G.zoneFlashT = 1.5;
+  G.phase = 'descent'; G.phaseT = 0; G.ascT = 0; G.breachT = 0; G.stageBoss = null; G.banner = null;
+  G.maxDepth = 0; G.floorAt = G.bossDownAt = G.ascentAt = null;
+  G.surfX = 0; G.surfY = 0;
   // Carry the active stage's stored best into the in-run display value.
   G.best = SAVE.best[activeStage().id] || 0;
   G.player = makePlayer();
@@ -6210,7 +6645,7 @@ function recordBest(depth) {
 
 function gameOver() {
   G.state = 'over';
-  const depth = Math.floor(G.t * 12);
+  const depth = Math.max(G.maxDepth || 0, depthNow());
   recordBest(depth);
   document.getElementById('go-depth').textContent = depth + 'M';
   document.getElementById('go-time').textContent = fmtTime(G.t);
@@ -6231,11 +6666,12 @@ function gameOver() {
   }, 600);
 }
 
-// Win: survived the stage's clear time. Bank the result, unlock the next
-// descent, and present the stage-clear screen (continue deeper / surface).
+// Win: the vessel is back on the surface with the Trench Heart (called at the
+// end of the 'breach' phase). Bank the result, unlock the next descent, and
+// present the stage-clear screen (continue deeper / surface).
 function stageClear() {
   G.state = 'cleared';
-  const depth = Math.floor(G.t * 12);
+  const depth = Math.max(G.maxDepth || 0, depthNow(), activeStage().floor || 0);
   recordBest(depth);
   const st = activeStage();
   const hasNext = G.stageIdx + 1 < STAGES.length;
@@ -6281,7 +6717,7 @@ function renderStageSelect() {
   set('stage-flavor', st.flavor);
   const best = SAVE.best[st.id] || 0;
   set('stage-best', best ? 'BEST DESCENT · ' + best + 'M' : 'BEST DESCENT · —');
-  set('stage-goal', st.endless ? 'GOAL · SURVIVE · ENDLESS' : 'GOAL · SURVIVE ' + Math.round(st.clearTime / 60) + ' MIN');
+  set('stage-goal', st.endless ? 'GOAL · SURVIVE · ENDLESS' : 'GOAL · REACH THE FLOOR AT ' + (st.floor || 0) + 'M · RETURN');
   const lockEl = document.getElementById('stage-locked');
   if (lockEl) lockEl.classList.toggle('hidden', !locked);
   const startBtn = document.getElementById('start-btn');
@@ -6462,11 +6898,8 @@ function loop(now) {
     if (G.state === 'play') {
       G.t += dt;
 
-      // Win condition: survive the stage's clear time (no-op on endless stages).
-      safeCall('progress', () => {
-        const st = activeStage();
-        if (!st.endless && G.t >= st.clearTime) stageClear();
-      });
+      // Stage round trip: floor, boss, Trench Heart, ascent, breach (no-op on endless stages).
+      safeCall('progress', () => updateStagePhase(dt));
 
       if (G.state !== 'play') { if (!NO_RENDER) safeCall('render', () => render()); return; }
 
@@ -6488,18 +6921,19 @@ function loop(now) {
         // v5.0 time floor: density can't stay at the lvl-1 trickle forever just
         // because nothing was levelled (a dodge-only pilot cleared stage I at
         // lvl 1 in the balance bot). Floor reaches lvl 4 pressure at 7.5 min.
-        const maxLvl     = Math.max(G.player.weapons.reduce((m, w) => Math.max(m, w.lvl), 1), Math.min(4, 1 + G.t / 150));
+        const maxLvl     = Math.max(G.player.weapons.reduce((m, w) => Math.max(m, w.lvl), 1), Math.min(4, 1 + diffT() / 150));
         const powerScale = Math.min(2.3, 0.75 + (maxLvl - 1) * 0.45);
         // powerScale: lvl1=0.75 (trickle), lvl2=1.20, lvl3=1.65, lvl4=2.10 (earned intensity)
-        const timeNudge  = Math.min(1.3, 1 + G.t / 1200); // barely grows — mastery is the driver
+        const timeNudge  = Math.min(1.3, 1 + diffT() / 1200); // barely grows — mastery is the driver
+        const phaseMul   = phaseSpawnMul(), descending = G.phase === 'descent';
         const spawnMult  = introOn() && G.t < INTRO_FLOAT + INTRO_DIVE * 0.5 ? 0
-                         : G.t < 8 ? 0.50 : powerScale * timeNudge * activeStage().spawnMult;
+                         : G.t < 8 ? 0.50 : powerScale * timeNudge * activeStage().spawnMult * phaseMul;
         G.spawnT += dt * z.spawnRate * spawnMult;
         // field director: fill toward the depth floor quickly when it's thin
         if (spawnMult > 0) {
           let alive = 0;
           for (const e of G.enemies) if (!e.dying) alive++;
-          const floor = fieldTarget(G.t) * activeStage().spawnMult;
+          const floor = fieldTarget(diffT()) * activeStage().spawnMult * phaseMul;
           if (alive < floor) G.spawnT += dt * Math.min(TUNE.fieldFillMax, (floor - alive) * TUNE.fieldFill);
         }
         while (G.spawnT > 1) {
@@ -6515,16 +6949,16 @@ function loop(now) {
         // Encirclement: a ring of creatures closing in from every side — the
         // swarm you can't simply outrun; you fight your way through it.
         G.ringT = (G.ringT || 0) + dt;
-        if (G.t > 75 && G.ringT > ringInterval() && spawnMult > 0) { G.ringT = 0; spawnRing(); }
+        if (G.t > 75 && G.ringT > ringInterval() && spawnMult > 0 && (descending || G.phase === 'ascent')) { G.ringT = 0; spawnRing(); }
         G.bossT += dt;
-        if (G.bossT > 60 && G.t > 45 && G.enemies.length < CAPS.enemies) {
+        if (descending && G.bossT > 60 && G.t > 45 && G.enemies.length < CAPS.enemies) {
           G.bossT = 0;
           spawnBoss();
         }
         // Treasure chests: spawn occasionally (rarer than level-ups), only one
         // uncollected at a time, after the first 25s.
         G.chestT += dt;
-        if (G.chestT > 38 && G.t > 25 && G.chests.length === 0) {
+        if (G.chestT > 38 && G.t > 25 && G.chests.length === 0 && G.phase !== 'ascent' && G.phase !== 'breach') {
           G.chestT = 0;
           spawnChest();
         }
@@ -6583,6 +7017,7 @@ if (typeof window !== 'undefined' && window.__avExpose) {
     G, CAPS, WEAPONS, EVOLUTIONS, ARTIFACTS, PASSIVES, ENEMIES, ZONES,
     STAGES, SAVE, OPTIONS, CONTENT_ISSUES, SPRITES, startGame, makePlayer, stageClear, activeStage, damagePlayer, getEvolution, levelUp,
     input, render, spawnEnemyAt, killEnemy, grid, STACKS, getStack, spawnEnemy, spawnBoss, updateAmbient,
+    depthNow, depthAt, zoneT, diffT, ASCENT_TIME, BREACH_RISE, BREACH_FLOAT, buildUpgradePool,
     // Art template: the placeholder's raw slices (no shading/glow) as a PNG
     // data URL in the exact strip layout STACKS[id].src expects, at `scale`
     // px per world px. Used by test/export-stack-templates.mjs.

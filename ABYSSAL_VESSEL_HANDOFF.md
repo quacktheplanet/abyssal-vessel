@@ -2,7 +2,7 @@
 
 A handoff for picking up development of **Abyssal Vessel** in a fresh session (Claude Code, GitHub, or otherwise). Read this top to bottom once; it covers what the game is, how it's built, every system, the dev/test workflow, the current state, known issues, and the roadmap.
 
-**Current version:** v5.3
+**Current version:** v5.4
 **Format:** a single self-contained HTML file (`index.html`) — HTML + CSS + one inline `<script>`. No build step, no dependencies, no external assets. Open it in a browser and it runs. A committed headless test harness lives in `test/` (Node, no browser needed).
 
 > **v5.2 (Dec 2026):** an automated **balance lab** and **balance gates** (`node test/lab-gates.mjs`), plus the difficulty redesign they drove: a field director keeps a swarm on you that grows with depth, nothing can be killed before it's on screen, encircling rings and lunging hunters stop "run away forever", risers never surface under the vessel, heal loops and i-frame stacking are closed, and every weapon/evolution is checked against the others. See §4e.
