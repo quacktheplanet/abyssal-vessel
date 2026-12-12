@@ -178,7 +178,7 @@ XP gems drop from kills. Pickup magnet is intentionally **small** (base radius 4
 A **stage** is a whole run. The `STAGES` registry reuses the shared zone progression but layers on a difficulty envelope and a win condition. Each stage: `{ id, numeral, name, flavor, difficulty, spawnMult, hpRamp, dmgRamp, clearTime, endless, clearFlavor }`. Stage N starts harder than N-1.
 
 - `activeStage()` → `STAGES[G.stageIdx]` (the active run *and* the title selection).
-- **Win:** the loop's `safeCall('progress', …)` calls `stageClear()` when `!endless && G.t >= clearTime`. That records the best, unlocks the next stage, and shows the stage-clear screen (descend deeper / surface). The final stage is `endless`.
+- **Win (changed in v5.4, see §4g):** `clearTime` is now when the vessel reaches the sea floor. The stage clears after the boss, the Trench Heart and the ascent; `updateStagePhase()` calls `stageClear()` at the end of the breach. That records the best, unlocks the next stage, and shows the stage-clear screen (descend deeper / surface). The final stage is `endless`.
 - **Stage select** lives on the title screen (`renderStageSelect()` / `selectStage(±1)`): prev/next, goal, per-stage best, and a "sealed" state for locked stages. `descendPressed()` refuses to start a locked stage.
 - **States added:** `G.state` can now also be `'cleared'`. Flow states are `title / play / levelup / artifact / pause / cleared / over`.
 - **To add a stage:** append to `STAGES`. Nothing else needs editing.
@@ -362,6 +362,38 @@ the same as the painted ones (CPU-rasterized, 150 enemies: high 71 vs 79 ms, med
 **Not done.** The surface ship and buoys, the background, lamp and weapon effects are still the smooth
 style. Glow halos are off for pixel stacks. The stress page in `tools/pixelgen/stress` is a separate
 flat-sprite test, not the game.
+
+## 4g. v5.4: the round trip, real depths, weapon unit ownership
+
+**A stage is a round trip.** `G.phase` (see the THE FLOOR AND THE WAY BACK banner in the script, `updateStagePhase()`):
+
+| phase | starts when | what happens |
+|---|---|---|
+| `descent` | run start | the game as before, for `clearTime` seconds |
+| `boss` | `G.t >= clearTime` (`beginFloor()`) | depth holds at the stage's floor; the stage boss (`stage.boss`, a Leviathan for now) rises with `TUNE.bossHp` x a normal one's HP, a name and a health bar; regular spawning drops to `TUNE.floorSpawn`; no elites or rings. The boss is exempt from the leash cull and re-rises near the vessel if left behind |
+| `relic` | the boss dies (`stageBossDown()`, called from `killEnemy`) | it drops the Trench Heart: a pickup that never expires and is never pushed out by the pickup cap; an arrow points to it |
+| `ascent` | the Heart is collected (`beginAscent()`) | +25% hull, then `ASCENT_TIME` (55 s) back up through the zones in reverse; spawning at `TUNE.ascentSpawn`, rings on |
+| `breach` | the ascent ends (`beginBreach()`) | every creature and pickup is cleared, the surface comes down over the vessel (the intro surface, re-anchored at `G.surfX/Y`), it bobs beside the ship, then `stageClear()` |
+
+Endless stages (no `floor`) never leave `descent`.
+
+**Two clocks.** `zoneT()` is "how deep", in descent seconds: it drives `currentZone()`, the pools, the water colour and the depth readout, stops at the floor and runs backwards on the ascent. `diffT()` is "how hard": it drives `enemyScale()`, the field director and ring sizes, stops at the floor and never runs back, so what follows the vessel up is as strong as what it met at the bottom. `G.t` is still total run time.
+
+**Depth is on a real-ocean scale.** It was `t x 12 m/s` (7,200 m at ten minutes, the same for every stage). Now `depthCurve(t)` puts the zone borders on the real bands (shelf 200 m, twilight 1,000 m, abyssal plain 6,000 m, hadal below) and `depthScale()` stretches the curve so each stage ends on its own floor: I 6,000 m, II 8,200 m, III 10,900 m (the deepest charted point). The endless stage passes 10,900 m at ten minutes and keeps going. Saved bests from before v5.4 are converted once (`SAVE.depthV`).
+
+**Elites.** The once-a-minute elite is now always a Lanternjaw below the endless Mouth; Leviathans are kept for the floor, so the first one a pilot meets is the stage boss.
+
+**Weapon units belong to their weapon.** Ring shards and drones carry `owner` (the weapon id). `ownedBy()` / `trimOwned()` let a weapon count and trim only its own; `pruneDeployables()` drops the units of a weapon that was fused away. Before this, Drone Fleet + a re-taken Sentry Drone (and Halo Array + Orbital Ring) shared one list and each resized the other's set every half second (the flicker, then the fleet vanishing at Sentry level 2). They also look different now: Sentry Drone is a yellow pod on a tight ring; Drone Fleet is magenta delta fighters on a wider ring turning the other way; Orbital Ring is cyan shards; Halo Array is gold blades on two faint counter-turning rings; Abyssal Minefield mines are larger and red. The other evolutions never shared state. `getEvolution()` already refuses an evolution that is aboard; the smoke test now pins that.
+
+**Weapon changes.** Pressure Wave: the crush zone is drawn as a lit disc with a rim, thicker rings, a white burst and a shock ring (it had no light while gathering, so it was drawn in the dark). Ink Plume: one plume at level 1 that lasts until the next is vented (cooldown 7.5 s, was 2.6), larger at 2, two plumes at 3, three at 4 (`cdMult`).
+
+**Health.** Hull repairs drop on 1.2% of kills (was 3%) and sink after 20 s (was 45): `TUNE.hpDrop`, `TUNE.hpLife`. Elites still always drop one.
+
+**Checks.** `node test/trip-shots.mjs <outDir>` captures the weapon looks and the whole round trip in real Chromium. The smoke test walks the phases and the unit ownership. The lab's organic runs now play until the breach (`run.mjs` reports `phase`, `floorAt`, `bossDownAt`, `ascentAt`), and the kite pilot goes for the Heart.
+
+**Balance after (all 12 gates pass).** Stage I clear 45% (61% in v5.3, when a clear was just surviving ten minutes), stage II 13%, stage III 0%, endless IV median 301 s. In a 39-run stage I sample, 22 reached the floor and 17 cleared: the boss fight averaged 39 s (longest 101 s), 4 died to it, 1 died fetching the Heart, and nobody died on the ascent, which is a victory lap for the bot at these settings (`TUNE.ascentSpawn` is the knob). Evolutions reachable fell to 73% (from 90%) with fewer hull repairs. Halo Array and Drone Fleet are now mid-pack (500 and 462 kills/min) because their rings changed, not their numbers.
+
+**Not done.** The floor has no seabed art yet (the water just stops getting deeper). All three stage bosses are the same Leviathan with different names and HP. Stages still share one zone list.
 
 ## 5. Dev & test workflow
 

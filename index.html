@@ -6717,7 +6717,7 @@ function renderStageSelect() {
   set('stage-flavor', st.flavor);
   const best = SAVE.best[st.id] || 0;
   set('stage-best', best ? 'BEST DESCENT · ' + best + 'M' : 'BEST DESCENT · —');
-  set('stage-goal', st.endless ? 'GOAL · SURVIVE · ENDLESS' : 'GOAL · REACH THE FLOOR AT ' + (st.floor || 0) + 'M · RETURN');
+  set('stage-goal', st.endless ? 'GOAL · SURVIVE · ENDLESS' : 'GOAL · ' + (st.floor || 0) + 'M AND BACK');
   const lockEl = document.getElementById('stage-locked');
   if (lockEl) lockEl.classList.toggle('hidden', !locked);
   const startBtn = document.getElementById('start-btn');

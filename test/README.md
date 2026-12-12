@@ -65,6 +65,8 @@ not part of `check.sh`. Handy for eyeballing UI changes without a device.
 
 | command | what it does |
 |---|---|
+| `node test/trip-shots.mjs <outDir> [scale]` | Real-Chromium screenshots of the weapon looks (evolutions beside their base weapons, Pressure Wave, Ink Plume) and the stage round trip: floor, boss, Trench Heart, ascent, breach, clear screen. |
+| `node test/lab-evo.mjs` | Two balance gates only (evolutions in band, the top build still dies deep) in about 10 s. |
 | `node test/bench.mjs [label]` | Renderer cost in real Chromium: classic vs layered high/med/low at 0/60/150/300 on-screen enemies. `AV_GPU=1` uses the GPU raster path. `AV_ONLY="layered:med"` limits configs. |
 | `node test/showcase.mjs [gameTime] [tier]` | Screenshots every creature stack (`test/shots/stack-lineup-<tier>.png`) and a rising sequence (`stack-rising.png`). |
 | `node test/export-stack-templates.mjs [scale]` | Writes paint-over art templates to `assets/stacks/templates/`. |
